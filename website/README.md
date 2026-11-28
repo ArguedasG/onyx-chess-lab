@@ -1,15 +1,18 @@
 # Onyx Chess Lab website
 
 The public site, built with [Astro](https://astro.build/) and [Starlight](https://starlight.astro.build/)
-and published to GitHub Pages by `.github/workflows/website.yml`
-(`https://arguedasg.github.io/onyx-chess-lab/`).
+and published to GitHub Pages by `.github/workflows/website.yml` at `https://onyxchesslab.org/`.
+
+The build takes the address from the Pages settings (`actions/configure-pages` gives the origin and
+base path to `astro.config.mjs`): the custom domain at the root, or
+`https://arguedasg.github.io/onyx-chess-lab/` if the domain is removed. Local builds use the domain.
 
 It is its own pnpm workspace, separate from the desktop app at the repository root.
 
 ```bash
 cd website
 pnpm install
-pnpm dev      # http://localhost:4321/onyx-chess-lab/
+pnpm dev      # http://localhost:4321/
 pnpm build    # static site in website/dist
 ```
 

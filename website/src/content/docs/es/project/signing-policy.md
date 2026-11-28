@@ -13,7 +13,7 @@ Firma de código gratuita proporcionada por [SignPath.io](https://about.signpath
 
 Solo los archivos que publica este proyecto, construidos a partir de su [código fuente público](https://github.com/ArguedasG/onyx-chess-lab):
 
-- El instalador de Windows (`Onyx.Chess.Lab_X.Y.Z_x64-setup.exe`) y, cuando se firme, el ejecutable de la app que incluye.
+- El instalador de Windows (`Onyx.Chess.Lab_X.Y.Z_x64-setup.exe`). Por ahora, el ejecutable de la app que incluye no se firma aparte.
 
 ## Cómo se construye
 

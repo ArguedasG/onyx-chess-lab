@@ -2,10 +2,12 @@
 import starlight from "@astrojs/starlight";
 import { defineConfig } from "astro/config";
 
-// GitHub Pages serves the site from /onyx-chess-lab until a custom domain is connected.
-// When that happens, set `site` to the domain and remove `base` (see docs/public-launch-plan.es.md).
-const site = "https://arguedasg.github.io";
-const base = "/onyx-chess-lab";
+// Where GitHub Pages serves the site. The workflow passes what actions/configure-pages reports:
+// the custom domain at the root, or arguedasg.github.io under /onyx-chess-lab without one. So the
+// build follows the Pages settings and nothing here changes when the domain is connected or moved.
+// Local builds default to the custom domain.
+const site = (process.env.SITE_ORIGIN || "https://onyxchesslab.org").replace(/\/$/, "");
+const base = (process.env.SITE_BASE_PATH || "").replace(/\/$/, "");
 
 /**
  * Remember the language of the last page read, so the language-picking root page (/) sends a
@@ -15,7 +17,7 @@ const rememberLanguage = `try{localStorage.setItem("onyx-lang",document.document
 
 export default defineConfig({
     site,
-    base,
+    base: base || "/",
     trailingSlash: "always",
     integrations: [
         starlight({

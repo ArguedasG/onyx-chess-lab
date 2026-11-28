@@ -1,7 +1,7 @@
 # Plan de lanzamiento público — Onyx Chess Lab
 
 > Documento de contexto y traspaso entre sesiones.
-> Última actualización: 2026-11-25 (Etapa 3: sitio, guías y catálogo desacoplado; quedan pasos del autor en GitHub).
+> Última actualización: 2026-11-28 (Etapa 4: workflow de firma con SignPath preparado y apagado; falta la solicitud y la configuración del autor).
 
 ## 1. Contexto y restricciones del proyecto
 
@@ -27,7 +27,7 @@
    - Desplegar gratis primero en **GitHub Pages** (`arguedasg.github.io/onyx-chess-lab`) con **Astro (+ Starlight)**: cero cuentas nuevas ni tarjetas. _(Nota: Cloudflare actualmente orienta sitios nuevos hacia Workers Static Assets en lugar de Pages)._
    - La web vive en la carpeta **`website/`** de este mismo repositorio, con su propio workflow de Pages filtrado por ruta.
    - **Bilingüe completa ES + EN** con el i18n de Starlight. Ninguna página se publica en un solo idioma. La estructura de URLs está en la Etapa 3.
-   - Si Onyx gana tracción, comprar `onyxchesslab.org` (~\$9–\$12/año en Porkbun o Cloudflare Registrar) y conectarlo como dominio personalizado (GitHub redirige `github.io` con 301), sin tocar el `identifier` ni migrar carpetas de usuarios. Al conectarlo se quita el `base: "/onyx-chess-lab"` de Astro.
+   - **Dominio comprado (2026-11-28):** `onyxchesslab.org` en Porkbun, conectado como dominio personalizado de Pages (GitHub redirige `github.io/onyx-chess-lab` con 301), sin tocar el `identifier` ni migrar carpetas de usuarios. La app no depende del dominio: catálogo, actualizador y avisos de versión siguen en GitHub. `astro.config.mjs` toma el origen y la ruta base de `actions/configure-pages`, así que el sitio sigue la configuración de Pages sin cambios en el código.
 3. **Almacenamiento y pipeline de bases de datos:**
    - **No** migrar a DuckDB (Onyx mantiene su motor SQLite + índice `mmap` optimizado).
    - Desacoplar los JSON del catálogo (`databases.json`, `puzzle_databases.json`, `engines.json`) de `encroissant.org` hacia un host propio (manteniendo siempre el respaldo empaquetado en `src/data/catalog/`).
@@ -95,7 +95,8 @@
 
 ### Etapa 3 — Página Web + Desacoplar el Catálogo de descargas
 
-- **Avance (2026-11-24): primera versión del sitio, sin publicar.**
+- **Cerrada (2026-11-25):** sitio publicado en https://arguedasg.github.io/onyx-chess-lab/ y catálogo propio activo desde la 0.29.2.
+- **Avance (2026-11-24): primera versión del sitio.**
   - Hecho en `website/` (ver `website/README.md`):
     - Astro 6 + Starlight 0.40 (Astro 7 exige Node ≥ 22.23.4).
     - Portada y página de descarga hechas a mano en los dos idiomas.
@@ -109,11 +110,11 @@
     - El catálogo de motores ya no manda `?os=…&bmi2=…` (era un filtro del servidor de En Croissant); la app filtra igual que antes.
     - Pruebas: `src/utils/catalog.test.ts` comprueba la elección entre lista viva y empaquetada y que `catalog/` tenga entradas válidas (bases `.db3` y Stockfish para cada sistema y CPU).
   - **Revisión de textos (2026-11-25):** inglés unificado en ortografía estadounidense, como la app; introducción, primeros pasos y portada enlazan las guías; privacidad y arquitectura explican el catálogo en GitHub.
-  - **Pendiente (lo hace el autor):**
-    - Subir `catalog/` a `main` **antes o junto con** la primera versión que lo lea; hasta entonces esa URL da 404 y la app usa la copia empaquetada.
-    - Activar Pages en GitHub (_Settings → Pages → Source: GitHub Actions_) y hacer push de `website/` y del workflow.
-    - Activar MFA en GitHub antes de pedir SignPath (la política de firma ya lo afirma).
-    - Lectura final de los textos; sustituir o añadir capturas en las guías cuando haga falta.
+  - **Cierre (2026-11-25):**
+    - `catalog/` en `main` (responde 200) y release 0.29.2 publicada como _latest_, la primera que lo lee.
+    - GitHub Pages activado con GitHub Actions; el entorno `github-pages` admite `main` y las etiquetas `v*`, así que cada release publicada vuelve a desplegar el sitio con la versión nueva.
+    - MFA activo en la cuenta de GitHub.
+    - Queda como mantenimiento continuo: releer los textos y añadir capturas a las guías cuando haga falta.
 - **Objetivo:** tener el sitio oficial de Onyx listo para compartir con usuarios nuevos y para el portafolio, alojar la política de firma exigida por SignPath y dejar de depender de `encroissant.org` como catálogo primario.
 - **Stack:** **Astro + Starlight** en `website/`, desplegado gratis en **GitHub Pages** (`arguedasg.github.io/onyx-chess-lab`, con `base: "/onyx-chess-lab"`), sin cuentas nuevas ni tarjeta.
 - **Idiomas:** todo el sitio en **español e inglés**, con el mismo contenido en ambos: landing, descarga, guías, tutoriales, sección técnica, recursos y política de firma. Cada página nueva se escribe en los dos idiomas antes de publicarse.
@@ -155,6 +156,30 @@
 ### Etapa 4 — Firma gratuita de Windows con SignPath Foundation (\$0)
 
 - **Requisitos cumplidos:** licencia GPLv3 (OSI), repo público sin código propietario, releases públicos, CI automatizado en GitHub Actions, página del proyecto y política de firma pública (alojadas en la web de Etapa 3).
+- **Avance (2026-11-28): workflow preparado, apagado hasta la aprobación.**
+  - La política de firma de la web ya cumple lo que pide SignPath Foundation: título "Code signing policy", la frase "Free code signing provided by SignPath.io, certificate by SignPath Foundation", roles (autores, revisores, aprobadores), aprobación manual por versión y la sección de privacidad.
+  - `.github/workflows/release.yml` (todo condicionado a la variable `SIGNPATH_ORGANIZATION_ID`; sin ella, las versiones salen sin firmar como hasta ahora):
+    - En la pata de Windows, después de `tauri-action`: sube el instalador sin firmar como artefacto (`windows-installer-unsigned`), envía la solicitud con `signpath/github-action-submit-signing-request@v3` y espera hasta **1 hora** la aprobación manual. Luego regenera el `.sig` de minisign sobre el instalador firmado (`pnpm tauri signer sign`) y guarda ambos como `windows-installer-signed`.
+    - Job nuevo `publish-signed-windows` (Ubuntu, después de todas las plataformas para que ninguna reescriba `latest.json` con la firma vieja): reemplaza en el borrador el instalador y su `.sig`, y corrige la firma de las entradas de Windows de `latest.json`. Falla si no encuentra la entrada.
+    - Si la solicitud no se aprueba a tiempo, la pata de Windows falla, el job final no corre y el borrador conserva el instalador sin firmar (se puede publicar así o relanzar el job).
+    - Acciones fijadas por SHA, como el resto del workflow. El job `release` gana el permiso `actions: read`, que SignPath necesita para leer el job y el artefacto.
+  - **Decisión (tarea 4):** por ahora se firma **solo el instalador**. Firmar también el `.exe` interno obliga a firmar antes de empaquetar (`bundle.windows.signCommand`), con una segunda aprobación por versión. Se revisa si Smart App Control da problemas reales.
+  - **Pendiente (lo hace el autor):**
+    1. Solicitar el programa en [signpath.org/apply](https://signpath.org/apply). Si se va a comprar el dominio, conectarlo antes y usarlo como página del proyecto en la solicitud.
+    2. Tras la aprobación, en SignPath: añadir el sistema de build de confianza _GitHub.com_ (Trusted Build Systems → Add predefined) y enlazarlo al proyecto; instalar la [GitHub App de SignPath](https://github.com/apps/signpath) en el repo; crear el proyecto (slug `onyx-chess-lab`) y la política de firma (slug `release-signing`) con aprobación manual; activar MFA en la cuenta de SignPath.
+    3. Configuración de artefactos (comprobar en el editor de SignPath; la raíz es `zip-file` porque `upload-artifact` sube un ZIP):
+       ```xml
+       <?xml version="1.0" encoding="utf-8"?>
+       <artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+         <zip-file>
+           <pe-file path="*-setup.exe" product-name="Onyx Chess Lab">
+             <authenticode-sign />
+           </pe-file>
+         </zip-file>
+       </artifact-configuration>
+       ```
+    4. En GitHub (_Settings → Secrets and variables → Actions_): secreto `SIGNPATH_API_TOKEN` (token de un usuario con permiso de _submitter_) y variable `SIGNPATH_ORGANIZATION_ID`. Si los slugs son otros, variables `SIGNPATH_PROJECT_SLUG` y `SIGNPATH_SIGNING_POLICY_SLUG`.
+    5. Primera versión firmada: aprobar la solicitud en SignPath durante el build, comprobar en el borrador que el instalador muestra la firma (Propiedades → Firmas digitales) y probar la actualización desde la app con la versión anterior instalada. Después, quitar el aviso "no está activa" de la política de firma y actualizar la guía de instalación de Windows.
 - **Tareas:**
   1. Enviar solicitud a [signpath.org](https://signpath.org/) para el programa gratuito de open-source (se requiere MFA en GitHub).
   2. Integrar el paso de firma de SignPath en `.github/workflows/release.yml` para el instalador Windows NSIS (con aprobación manual por release).

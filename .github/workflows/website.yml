@@ -44,6 +44,7 @@ jobs:
           cache-dependency-path: website/pnpm-lock.yaml
 
       - name: Configure Pages
+        id: pages
         uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
 
       - name: Install dependencies
@@ -54,6 +55,9 @@ jobs:
         env:
           # Lets the build ask the GitHub API for the latest release without the anonymous limit.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # The address Pages serves: the custom domain at the root, or github.io under the repo name.
+          SITE_ORIGIN: ${{ steps.pages.outputs.origin }}
+          SITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4

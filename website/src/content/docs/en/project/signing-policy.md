@@ -13,7 +13,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io/), certifi
 
 Only the files this project publishes, built from its [public source code](https://github.com/ArguedasG/onyx-chess-lab):
 
-- The Windows installer (`Onyx.Chess.Lab_X.Y.Z_x64-setup.exe`) and, once signed, the app executable it contains.
+- The Windows installer (`Onyx.Chess.Lab_X.Y.Z_x64-setup.exe`). The app executable inside it is not signed separately for now.
 
 ## How it is built
 

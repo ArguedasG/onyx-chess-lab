@@ -8,6 +8,8 @@ jobs:
   release:
     permissions:
       contents: write
+      # SignPath reads the job and its artifact with the workflow token.
+      actions: read
     strategy:
       fail-fast: false
       matrix:
@@ -91,3 +93,105 @@ jobs:
           releaseDraft: true
           prerelease: false
           args: ${{ matrix.args }}
+
+      # Windows signing with SignPath Foundation. It stays off until the repository variable
+      # SIGNPATH_ORGANIZATION_ID exists; until then the installer is published unsigned, as before.
+      # The draft release already holds the unsigned installer: if the request is not approved in
+      # time, this leg fails and the draft keeps working, unsigned.
+      - name: Upload the unsigned Windows installer
+        id: upload-unsigned
+        if: matrix.platform == 'windows-latest' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-installer-unsigned
+          path: src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+
+      - name: Sign the Windows installer with SignPath
+        if: matrix.platform == 'windows-latest' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'onyx-chess-lab' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          # Every release is approved by hand in SignPath; an hour leaves time to do it.
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed
+
+      # The updater checks a minisign signature of the exact file it downloads, and Authenticode
+      # changes the file: the .sig made by tauri-action no longer matches, so it is made again.
+      - name: Sign the signed installer for the updater
+        if: matrix.platform == 'windows-latest' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(signed/*-setup.exe)
+          if [ "${#files[@]}" -ne 1 ]; then
+            echo "Expected one signed installer, found ${#files[@]}" >&2
+            exit 1
+          fi
+          pnpm tauri signer sign "${files[0]}"
+          test -s "${files[0]}.sig"
+
+      - name: Keep the signed installer for the release
+        if: matrix.platform == 'windows-latest' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-installer-signed
+          path: |
+            signed/*-setup.exe
+            signed/*-setup.exe.sig
+          if-no-files-found: error
+
+  # Runs after every platform, so no other leg rewrites latest.json with the old signature.
+  publish-signed-windows:
+    needs: release
+    if: vars.SIGNPATH_ORGANIZATION_ID != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download the signed installer
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-installer-signed
+          path: signed
+
+      - name: Replace the installer, its signature and latest.json in the draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(signed/*-setup.exe)
+          if [ "${#files[@]}" -ne 1 ]; then
+            echo "Expected one signed installer, found ${#files[@]}" >&2
+            exit 1
+          fi
+          # GitHub stores "Onyx Chess Lab_…" as "Onyx.Chess.Lab_…": reuse the name of the draft asset.
+          asset=$(gh release view "$TAG" --json assets --jq '[.assets[].name | select(endswith("-setup.exe"))] | if length == 1 then .[0] else error("expected one installer asset") end')
+          mkdir out
+          cp "${files[0]}" "out/$asset"
+          cp "${files[0]}.sig" "out/$asset.sig"
+          gh release download "$TAG" --pattern latest.json --dir out
+          sig=$(cat "out/$asset.sig")
+          jq --arg sig "$sig" --arg asset "$asset" \
+            '.platforms |= with_entries(if (.value.url | endswith("/" + $asset)) then .value.signature = $sig else . end)' \
+            out/latest.json > out/latest.patched.json
+          replaced=$(jq --arg sig "$sig" '[.platforms[] | select(.signature == $sig)] | length' out/latest.patched.json)
+          if [ "$replaced" -lt 1 ]; then
+            echo "latest.json has no entry for $asset" >&2
+            exit 1
+          fi
+          mv out/latest.patched.json out/latest.json
+          gh release upload "$TAG" "out/$asset" "out/$asset.sig" out/latest.json --clobber
+          echo "Replaced $asset and $replaced updater entries with the signed installer."
