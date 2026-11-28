@@ -51,6 +51,7 @@ import { useTacticsReview } from "@/state/tacticsReview";
 import { trainingAreasAtom } from "@/state/trainingAreas";
 import { formatTime } from "@/utils/format";
 import { addTacticsReviewItem } from "@/utils/tacticsReview";
+import type { TacticsSolutionLine } from "@/utils/tacticsSolution";
 import { blindForExercise, blindFromGame, type BlindView } from "@/utils/tacticsVisualization";
 import { Stopwatch } from "@/utils/stopwatch";
 import { launchTrainingPosition } from "@/utils/trainingLaunch";
@@ -74,6 +75,11 @@ import {
   visibleTacticsComments,
   type TacticsLoadedExercise,
 } from "@/utils/tacticsTraining";
+import {
+  SolutionReplayBoard,
+  SolutionReplayPanel,
+  useSolutionReplay,
+} from "./tactics/SolutionReplay";
 import {
   EngineTacticsBoard,
   GuidedTacticsBoard,
@@ -160,6 +166,9 @@ export default function TacticsSessionV2Page() {
   > | null>(null);
   const [earlyFinishOpen, setEarlyFinishOpen] = useState(false);
   const [solutionOpen, setSolutionOpen] = useState(false);
+  // A revealed solution is replayed on the session's board until the student practises it.
+  const [shownSolution, setShownSolution] = useState<TacticsSolutionLine | null>(null);
+  const solutionReplay = useSolutionReplay(shownSolution);
   // Attempt time restarts on each retry; exercise time spans every try of the current puzzle.
   const attemptClock = useRef(new Stopwatch());
   const exerciseClock = useRef(new Stopwatch());
@@ -245,6 +254,7 @@ export default function TacticsSessionV2Page() {
     setResult(null);
     setRetrying(false);
     setMessage("");
+    setShownSolution(null);
     attemptClock.current.reset(0, !pausedRef.current);
     exerciseClock.current.reset(0, !pausedRef.current);
     exerciseDone.current = false;
@@ -473,13 +483,15 @@ export default function TacticsSessionV2Page() {
     persistAttempt(outcome, playedMove, timeMs, isWoodpecker ? activeCycleSnapshot() : undefined);
   }
 
-  function recordSolutionReveal() {
+  function recordSolutionReveal(solution: TacticsSolutionLine) {
     recordAssistedMistake(
       trainingT(
         "Training.Tactics.Solution.RetryMessage",
         "Solution shown and counted as a mistake. Reproduce the line to complete the puzzle.",
       ),
     );
+    setSolutionOpen(false);
+    setShownSolution(solution);
   }
 
   /** Like the puzzle trainer, the first hint on a puzzle counts it as failed. */
@@ -518,8 +530,9 @@ export default function TacticsSessionV2Page() {
     );
   }
 
-  function closeSolution() {
-    setSolutionOpen(false);
+  /** Leaves the replay: the puzzle starts again from its position to be played out. */
+  function practiceSolution() {
+    setShownSolution(null);
     setBoardAttempt((value) => value + 1);
     attemptClock.current.reset(0, !pausedRef.current);
   }
@@ -529,6 +542,7 @@ export default function TacticsSessionV2Page() {
     setResult(null);
     setRetrying(false);
     setMessage("");
+    setShownSolution(null);
     setBoardAttempt((value) => value + 1);
     attemptClock.current.reset(0, true);
     exerciseDone.current = false;
@@ -733,7 +747,7 @@ export default function TacticsSessionV2Page() {
         exercise.comments,
         playedMoves,
         exercise.solutionLines,
-        result !== null || solutionOpen,
+        result !== null || shownSolution !== null,
       )
     : [];
   const activeVisualization: TacticsVisualization =
@@ -847,6 +861,14 @@ export default function TacticsSessionV2Page() {
             >
               {loadError}
             </Alert>
+          ) : shownSolution ? (
+            <SolutionReplayBoard
+              key={`${exercise.id}-${activeIndex}-solution`}
+              fen={exercise.fen}
+              line={shownSolution.uciMoves}
+              orientation={studentSide}
+              ply={solutionReplay.ply}
+            />
           ) : set.config.validationMode !== "engine" && exercise.solutionLines.length > 0 ? (
             <GuidedTacticsBoard
               key={`${exercise.id}-${activeIndex}-${boardAttempt}-${activeVisualization.kind}`}
@@ -1023,6 +1045,14 @@ export default function TacticsSessionV2Page() {
               {message}
             </Alert>
           )}
+          {exercise && shownSolution && (
+            <SolutionReplayPanel
+              fen={exercise.fen}
+              solution={shownSolution}
+              replay={solutionReplay}
+              onPractice={practiceSolution}
+            />
+          )}
           {result === "unsupported" && (
             <Button
               variant="light"
@@ -1051,7 +1081,7 @@ export default function TacticsSessionV2Page() {
               color="gray"
               justify="flex-start"
               leftSection={<IconBulb size={16} />}
-              disabled={result !== null || retrying || !hintAvailable}
+              disabled={result !== null || retrying || !hintAvailable || shownSolution !== null}
               title={
                 hintAvailable
                   ? undefined
@@ -1069,7 +1099,7 @@ export default function TacticsSessionV2Page() {
               color="gray"
               justify="flex-start"
               leftSection={<IconEye size={16} />}
-              disabled={result !== null || retrying}
+              disabled={result !== null || retrying || shownSolution !== null}
               onClick={() => setSolutionOpen(true)}
             >
               {trainingT("Training.Tactics.Solution.Title", "View solution")}
@@ -1288,8 +1318,7 @@ export default function TacticsSessionV2Page() {
         <TacticsSolutionModal
           opened={solutionOpen}
           exercise={exercise}
-          set={set}
-          onClose={closeSolution}
+          onClose={() => setSolutionOpen(false)}
           onReveal={recordSolutionReveal}
         />
       )}

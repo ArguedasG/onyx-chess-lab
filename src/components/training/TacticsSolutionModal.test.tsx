@@ -6,12 +6,8 @@ import { initReactI18next } from "react-i18next";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import en from "@/translation/en-US.json";
 import type { TacticsLoadedExercise } from "@/utils/tacticsTraining";
-import type { TacticsSet } from "@/utils/trainingAreas";
 import TacticsSolutionModal from "./TacticsSolutionModal";
 
-vi.mock("@/components/boards/Board", () => ({
-  default: () => <div data-testid="solution-board" />,
-}));
 vi.mock("@/state/atoms", async () => {
   const { atom } = await import("jotai");
   return { enginesAtom: atom([]) };
@@ -26,10 +22,6 @@ const exercise: TacticsLoadedExercise = {
   hasVariations: false,
   sourcePgn: "",
 };
-
-const set = {
-  config: { startingActor: "student" },
-} as TacticsSet;
 
 let root: Root;
 let container: HTMLDivElement;
@@ -80,34 +72,21 @@ describe("tactics solution modal", () => {
     const onClose = vi.fn();
     const onReveal = vi.fn();
     await render(
-      <TacticsSolutionModal
-        opened
-        exercise={exercise}
-        set={set}
-        onClose={onClose}
-        onReveal={onReveal}
-      />,
+      <TacticsSolutionModal opened exercise={exercise} onClose={onClose} onReveal={onReveal} />,
     );
     await act(async () => button("Cancel")?.click());
     expect(onClose).toHaveBeenCalledOnce();
     expect(onReveal).not.toHaveBeenCalled();
   });
 
-  it("records one failure and displays the prepared principal line after confirmation", async () => {
+  it("records one failure and hands over the prepared principal line after confirmation", async () => {
     const onReveal = vi.fn();
     await render(
-      <TacticsSolutionModal
-        opened
-        exercise={exercise}
-        set={set}
-        onClose={vi.fn()}
-        onReveal={onReveal}
-      />,
+      <TacticsSolutionModal opened exercise={exercise} onClose={vi.fn()} onReveal={onReveal} />,
     );
     await act(async () => button("View anyway")?.click());
     expect(onReveal).toHaveBeenCalledOnce();
-    expect(document.body.textContent).toContain("Principal solution");
-    expect(document.body.textContent).toContain("e4 e5");
+    expect(onReveal).toHaveBeenCalledWith({ uciMoves: ["e2e4", "e7e5"], sanMoves: ["e4", "e5"] });
   });
 
   it("does not record a failure when an engine-only solution cannot be calculated", async () => {
@@ -116,7 +95,6 @@ describe("tactics solution modal", () => {
       <TacticsSolutionModal
         opened
         exercise={{ ...exercise, solutionLines: [] }}
-        set={set}
         onClose={vi.fn()}
         onReveal={onReveal}
       />,

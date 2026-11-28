@@ -1,13 +1,9 @@
-import { Alert, Button, Group, Loader, Paper, Stack, Text } from "@mantine/core";
+import { Alert, Button, Group, Loader, Stack, Text } from "@mantine/core";
 import { Modal } from "@/components/common/Modal";
 import { IconAlertTriangle, IconEye } from "@tabler/icons-react";
-import { parseUci } from "chessops";
 import { useAtomValue } from "jotai";
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation as useTrainingTranslation } from "react-i18next";
-import { useStore } from "zustand";
-import Board from "@/components/boards/Board";
-import { TreeStateContext, TreeStateProvider } from "@/components/common/TreeStateContext";
 import { enginesAtom } from "@/state/atoms";
 import { getBestMovesOnce, type LocalEngine } from "@/utils/engines";
 import { isMaiaEngine } from "@/utils/humanBots";
@@ -17,36 +13,32 @@ import {
   type TacticsSolutionLine,
 } from "@/utils/tacticsSolution";
 import type { TacticsLoadedExercise } from "@/utils/tacticsTraining";
-import type { TacticsSet } from "@/utils/trainingAreas";
-import { defaultTree } from "@/utils/treeReducer";
 
 type Props = {
   opened: boolean;
   exercise: TacticsLoadedExercise;
-  set: TacticsSet;
   onClose: () => void;
-  onReveal: () => void;
+  /** The solution was confirmed and resolved; the page shows it on its own board. */
+  onReveal: (solution: TacticsSolutionLine) => void;
 };
 
-export default function TacticsSolutionModal({ opened, exercise, set, onClose, onReveal }: Props) {
+export default function TacticsSolutionModal({ opened, exercise, onClose, onReveal }: Props) {
   const { t } = useTrainingTranslation();
   const storedEngines = useAtomValue(enginesAtom);
   const engines = useMemo(() => storedEngines ?? [], [storedEngines]);
-  const [solution, setSolution] = useState<TacticsSolutionLine | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const revealRecorded = useRef(false);
 
   useEffect(() => {
     if (!opened) return;
-    setSolution(null);
     setLoading(false);
     setError("");
     revealRecorded.current = false;
   }, [exercise.id, opened]);
 
   async function revealSolution() {
-    if (loading || solution) return;
+    if (loading || revealRecorded.current) return;
     setLoading(true);
     setError("");
     try {
@@ -88,9 +80,8 @@ export default function TacticsSolutionModal({ opened, exercise, set, onClose, o
 
       if (!revealRecorded.current) {
         revealRecorded.current = true;
-        onReveal();
+        onReveal(resolved);
       }
-      setSolution(resolved);
     } catch (reason) {
       setError(
         reason instanceof Error
@@ -110,34 +101,9 @@ export default function TacticsSolutionModal({ opened, exercise, set, onClose, o
       closeOnEscape={!loading}
       withCloseButton={!loading}
       title={t("Training.Tactics.Solution.Title", "View solution")}
-      size={solution ? "lg" : "sm"}
+      size="sm"
     >
-      {solution ? (
-        <Stack>
-          <Alert color="orange" icon={<IconAlertTriangle size={18} />}>
-            {t(
-              "Training.Tactics.Solution.Recorded",
-              "This help was recorded as a failed attempt. Observe the line, then close this window and reproduce it on the board.",
-            )}
-          </Alert>
-          <SolutionReplayBoard
-            fen={exercise.fen}
-            line={solution.uciMoves}
-            startingActor={set.config.startingActor}
-          />
-          <Paper withBorder p="sm">
-            <Text fw={600} size="sm">
-              {t("Training.Tactics.Solution.PrincipalLine", "Principal solution")}
-            </Text>
-            <Text mt={4}>{solution.sanMoves.join(" ")}</Text>
-          </Paper>
-          <Group justify="flex-end">
-            <Button onClick={onClose}>
-              {t("Training.Tactics.Solution.Practice", "Practice solution")}
-            </Button>
-          </Group>
-        </Stack>
-      ) : loading ? (
+      {loading ? (
         <Stack align="center" py="lg">
           <Loader />
           <Text c="dimmed" ta="center">
@@ -169,56 +135,4 @@ export default function TacticsSolutionModal({ opened, exercise, set, onClose, o
       )}
     </Modal>
   );
-}
-
-function SolutionReplayBoard({
-  fen,
-  line,
-  startingActor,
-}: {
-  fen: string;
-  line: string[];
-  startingActor: TacticsSet["config"]["startingActor"];
-}) {
-  const initial = useMemo(() => {
-    const tree = defaultTree(fen);
-    const sideToMove = fen.split(" ")[1] === "b" ? "black" : "white";
-    tree.headers.orientation =
-      startingActor === "student" ? sideToMove : sideToMove === "white" ? "black" : "white";
-    return tree;
-  }, [fen, startingActor]);
-
-  return (
-    <TreeStateProvider initial={initial}>
-      <SolutionReplayBoardInner line={line} />
-    </TreeStateProvider>
-  );
-}
-
-function SolutionReplayBoardInner({ line }: { line: string[] }) {
-  const store = useContext(TreeStateContext)!;
-  const makeMove = useStore(store, (state) => state.makeMove);
-  const boardRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    const timers: Array<ReturnType<typeof setTimeout>> = [];
-    line.forEach((uci, index) => {
-      const timer = setTimeout(
-        () => {
-          if (cancelled) return;
-          const move = parseUci(uci);
-          if (move) makeMove({ payload: move, mainline: true, changeHeaders: false });
-        },
-        450 * (index + 1),
-      );
-      timers.push(timer);
-    });
-    return () => {
-      cancelled = true;
-      timers.forEach(clearTimeout);
-    };
-  }, [line, makeMove]);
-
-  return <Board editingMode={false} movable="none" viewOnly boardRef={boardRef} />;
 }
