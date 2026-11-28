@@ -60,6 +60,7 @@ export type Dictionary = {
         guide: string;
         checksum: string;
         olderVersions: string;
+        signingPolicy: string;
         fallback: string;
         platforms: Record<
             "windows" | "macArm" | "macIntel" | "appImage" | "deb",
@@ -105,7 +106,7 @@ export const ui: Record<Lang, Dictionary> = {
                 resources: "Recursos gratuitos",
                 technical: "Cómo está hecho",
                 privacy: "Privacidad",
-                signing: "Política de firma",
+                signing: "Política de firma de código",
                 credits: "Créditos y licencias",
                 source: "Código fuente",
                 issues: "Reportar un problema",
@@ -125,6 +126,7 @@ export const ui: Record<Lang, Dictionary> = {
             guide: "Guía de instalación",
             checksum: "SHA-256",
             olderVersions: "Versiones anteriores y notas de cada versión",
+            signingPolicy: "Política de firma de código (Code signing policy)",
             fallback: "Ver la última versión en GitHub",
             platforms: {
                 windows: { name: "Windows", detail: "Windows 10 y 11, 64 bits · instalador" },
@@ -188,7 +190,7 @@ export const ui: Record<Lang, Dictionary> = {
                 resources: "Free resources",
                 technical: "How it is built",
                 privacy: "Privacy",
-                signing: "Signing policy",
+                signing: "Code signing policy",
                 credits: "Credits and licences",
                 source: "Source code",
                 issues: "Report an issue",
@@ -208,6 +210,7 @@ export const ui: Record<Lang, Dictionary> = {
             guide: "Installation guide",
             checksum: "SHA-256",
             olderVersions: "Older versions and the notes for each release",
+            signingPolicy: "Code signing policy",
             fallback: "See the latest release on GitHub",
             platforms: {
                 windows: { name: "Windows", detail: "Windows 10 and 11, 64-bit · installer" },

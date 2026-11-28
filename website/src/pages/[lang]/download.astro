@@ -84,6 +84,8 @@ const groups: { os: "windows" | "mac" | "linux"; title: string; guide: string; i
             }
             <p class="dl-older">
                 <a class="text-link" href={RELEASES_URL}>{t.olderVersions}</a>
+                <span aria-hidden="true">·</span>
+                <a class="text-link" href={url(`${lang}/project/signing-policy/`)}>{t.signingPolicy}</a>
             </p>
         </div>
     </section>
@@ -253,8 +255,14 @@ const groups: { os: "windows" | "mac" | "linux"; title: string; guide: string; i
         color: var(--onyx-text-2);
     }
     .dl-older {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem 0.75rem;
         margin: 1.75rem 0 0;
         font-size: 0.94rem;
+    }
+    .dl-older span {
+        color: var(--onyx-text-2);
     }
     .dl-notes ul {
         list-style: none;
