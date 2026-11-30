@@ -1,5 +1,50 @@
 [
   {
+    "version": "0.29.4",
+    "notes": {
+      "en": {
+        "summary": "Maia 3's Repair button works again when an earlier installation stopped before downloading the model, and View solution in Tactics now plays the line on the main board.",
+        "sections": [
+          {
+            "title": "Maia 3",
+            "items": [
+              "If an earlier Maia 3 installation stopped before the model finished downloading (the app was closed, the download was cancelled or the connection dropped), Repair failed at once with \"The system cannot find the path specified\" and kept failing. It now installs Maia 3 again from scratch.",
+              "The repair notice now says when an earlier installation didn't finish, instead of always blaming the data folder move."
+            ]
+          },
+          {
+            "title": "Tactics",
+            "items": [
+              "View solution showed a board that had no size: you heard the moves but saw nothing. Now the dialog only asks you to confirm, and the line plays on the board of the session, move by move and with sound.",
+              "The side panel shows the line with the current move (click any move to jump to it), buttons for back to the start, previous move, play or pause and next move, and Practice solution, which returns to the puzzle's position.",
+              "While the solution is shown, Hint and View solution are turned off. The solution's PGN comments appear when you confirm, not as soon as the dialog opens."
+            ]
+          }
+        ]
+      },
+      "es": {
+        "summary": "El botón Reparar de Maia 3 vuelve a funcionar cuando una instalación anterior se detuvo antes de descargar el modelo, y Ver la solución en Táctica ahora reproduce la línea en el tablero principal.",
+        "sections": [
+          {
+            "title": "Maia 3",
+            "items": [
+              "Si una instalación anterior de Maia 3 se detuvo antes de terminar de descargar el modelo (se cerró la app, se canceló la descarga o se cortó la conexión), Reparar fallaba al instante con \"El sistema no puede encontrar la ruta especificada\" y seguía fallando. Ahora vuelve a instalar Maia 3 desde cero.",
+              "El aviso de reparación ahora dice cuándo una instalación anterior no terminó, en vez de culpar siempre al cambio de carpeta de datos."
+            ]
+          },
+          {
+            "title": "Táctica",
+            "items": [
+              "Ver la solución mostraba un tablero sin tamaño: se oían las jugadas pero no se veía nada. Ahora el diálogo solo pide confirmar, y la línea se reproduce en el tablero de la sesión, jugada a jugada y con sonido.",
+              "El panel lateral muestra la línea con la jugada actual (puedes saltar a cualquiera), botones para volver al inicio, jugada anterior, reproducir o pausar y jugada siguiente, y Practicar la solución, que vuelve a la posición del ejercicio.",
+              "Mientras se ve la solución, Pista y Ver la solución quedan desactivados. Los comentarios del PGN de la solución aparecen al confirmar, no con solo abrir el diálogo."
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
     "version": "0.29.3",
     "notes": {
       "en": {
