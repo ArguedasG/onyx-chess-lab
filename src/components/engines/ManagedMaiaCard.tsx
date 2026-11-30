@@ -22,7 +22,7 @@ import {
   type ManagedMaiaStatus,
   type Result,
 } from "@/bindings";
-import { maiaNeedsRepairAtom } from "@/hooks/useRecommendedEngines";
+import { maiaNeedsRepairAtom, maiaRepairInterruptedAtom } from "@/hooks/useRecommendedEngines";
 import { enginesAtom } from "@/state/atoms";
 import { getEnginesDir } from "@/utils/directories";
 import { withManagedMaia } from "@/utils/engineSetup";
@@ -64,6 +64,7 @@ export default function ManagedMaiaCard({ opened }: { opened: boolean }) {
   const { t } = useTranslation();
   const [allEngines, setEngines] = useAtom(enginesAtom);
   const setMaiaNeedsRepair = useSetAtom(maiaNeedsRepairAtom);
+  const setMaiaRepairInterrupted = useSetAtom(maiaRepairInterruptedAtom);
   const [status, setStatus] = useState<ManagedMaiaStatus | null>(null);
   const [loading, setLoading] = useState(false);
   const [inProgress, setInProgress] = useState(false);
@@ -83,6 +84,7 @@ export default function ManagedMaiaCard({ opened }: { opened: boolean }) {
       const nextStatus = resultValue(await commands.getManagedMaiaStatus(enginesDir));
       setStatus(nextStatus);
       setMaiaNeedsRepair(nextStatus.needsRepair);
+      setMaiaRepairInterrupted(nextStatus.interrupted);
     } catch (error) {
       notifications.show({
         color: "red",
@@ -92,7 +94,7 @@ export default function ManagedMaiaCard({ opened }: { opened: boolean }) {
     } finally {
       setLoading(false);
     }
-  }, [setMaiaNeedsRepair, t]);
+  }, [setMaiaNeedsRepair, setMaiaRepairInterrupted, t]);
 
   useEffect(() => {
     if (opened) void refreshStatus();
@@ -126,7 +128,7 @@ export default function ManagedMaiaCard({ opened }: { opened: boolean }) {
         ),
       );
       await registerInstallation(result);
-      setStatus({ installed: true, needsRepair: false, installation: result });
+      setStatus({ installed: true, needsRepair: false, interrupted: false, installation: result });
       setMaiaNeedsRepair(false);
       notifications.show({
         color: "green",
@@ -158,7 +160,7 @@ export default function ManagedMaiaCard({ opened }: { opened: boolean }) {
       setEngines(async (previous) =>
         (await previous).filter((engine) => !(engine.type === "local" && isManagedMaia(engine))),
       );
-      setStatus({ installed: false, needsRepair: false, installation: null });
+      setStatus({ installed: false, needsRepair: false, interrupted: false, installation: null });
       setMaiaNeedsRepair(false);
       setConfirmUninstall(false);
       await commands.clearProgress(MANAGED_MAIA_PROGRESS_ID);

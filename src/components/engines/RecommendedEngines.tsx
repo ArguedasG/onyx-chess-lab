@@ -32,12 +32,13 @@ import { Modal } from "@/components/common/Modal";
 import { useProgress } from "@/hooks/useProgress";
 import {
   engineSetupOpenAtom,
+  maiaRepairInterruptedAtom,
   type RecommendedEngine,
   useRecommendedEngines,
 } from "@/hooks/useRecommendedEngines";
 import { RECOMMENDED_STOCKFISH_PROGRESS_ID } from "@/utils/engineSetup";
 import { MANAGED_MAIA_PROGRESS_ID } from "@/utils/managedMaia";
-import { useAtom } from "jotai";
+import { useAtom, useAtomValue } from "jotai";
 
 function EngineRow({
   icon,
@@ -134,6 +135,7 @@ function EngineRow({
 export function RecommendedEngines({ focus }: { focus?: RecommendedEngine }) {
   const { t } = useTranslation();
   const setup = useRecommendedEngines();
+  const maiaRepairInterrupted = useAtomValue(maiaRepairInterruptedAtom);
   const showMaia = setup.maiaAvailable;
   const missing = [
     !setup.hasStockfish && "stockfish",
@@ -182,7 +184,11 @@ export function RecommendedEngines({ focus }: { focus?: RecommendedEngine }) {
     <Stack gap="sm">
       {showMaia && setup.maiaNeedsRepair && setup.state.maia !== "installing" && (
         <Alert color="yellow" variant="light" icon={<IconAlertTriangle size={16} />}>
-          <Text size="xs">{t("EngineSetup.RepairMaiaNotice")}</Text>
+          <Text size="xs">
+            {maiaRepairInterrupted
+              ? t("EngineSetup.RepairMaiaInterruptedNotice")
+              : t("EngineSetup.RepairMaiaNotice")}
+          </Text>
         </Alert>
       )}
       {focus === "maia" ? [maiaRow, stockfishRow] : [stockfishRow, maiaRow]}

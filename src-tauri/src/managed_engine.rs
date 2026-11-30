@@ -313,6 +313,9 @@ pub struct ManagedMaiaInstallation {
 pub struct ManagedMaiaStatus {
     pub installed: bool,
     pub needs_repair: bool,
+    /// The repair is for an installation that never finished (no manifest was written), not for
+    /// a complete one that stopped working, e.g. after the data folder moved.
+    pub interrupted: bool,
     pub installation: Option<ManagedMaiaInstallation>,
 }
 
@@ -406,15 +409,18 @@ pub async fn get_managed_maia_status(engines_dir: PathBuf) -> Result<ManagedMaia
                 return Ok(ManagedMaiaStatus {
                     installed: true,
                     needs_repair: false,
+                    interrupted: false,
                     installation: Some(installation),
                 });
             }
         }
     }
 
+    let needs_repair = root.exists();
     Ok(ManagedMaiaStatus {
         installed: false,
-        needs_repair: root.exists(),
+        needs_repair,
+        interrupted: needs_repair && !manifest_path.is_file(),
         installation: None,
     })
 }
@@ -466,7 +472,7 @@ pub async fn install_managed_maia(
                 ));
             }
 
-            if status.needs_repair && repair && installation_assets_exist(&root)? {
+            if status.needs_repair && repair && installation_assets_exist(&root) {
                 let cancel = Arc::new(AtomicBool::new(false));
                 state
                     .managed_install_cancel_flags
@@ -670,9 +676,25 @@ async fn install_managed_maia_inner(
     finalize_managed_maia(id, root, platform, app, state, cancel).await
 }
 
-fn installation_assets_exist(root: &Path) -> Result<bool, Error> {
+/// Whether a repair can resume from the engine and model already on disk. Anything missing or
+/// unreadable means no: the repair then reinstalls from scratch instead of failing. An install
+/// stopped before the model download has the engine but no `model-cache` folder at all.
+fn installation_assets_exist(root: &Path) -> bool {
     let engine = PathBuf::from(installation_for(root).path);
-    Ok(engine.is_file() && find_file_named(&root.join("model-cache"), "maia3-5m.pt")?.is_some())
+    let model_cache = root.join("model-cache");
+    if !engine.is_file() || !model_cache.is_dir() {
+        return false;
+    }
+    match find_file_named(&model_cache, "maia3-5m.pt") {
+        Ok(found) => found.is_some(),
+        Err(error) => {
+            warn!(
+                "Could not inspect {} ({error}); performing a clean reinstall",
+                model_cache.display()
+            );
+            false
+        }
+    }
 }
 
 async fn finalize_managed_maia(
@@ -1088,7 +1110,41 @@ mod tests {
         std::fs::write(engine, b"engine").unwrap();
         std::fs::write(checkpoint, b"model").unwrap();
 
-        assert!(installation_assets_exist(&root).unwrap());
+        assert!(installation_assets_exist(&root));
+    }
+
+    #[test]
+    fn install_stopped_before_the_model_download_is_not_resumed() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("managed").join("maia3");
+        let engine = venv_executable(&root.join(".venv"), "maia3-5m", cfg!(windows));
+        std::fs::create_dir_all(engine.parent().unwrap()).unwrap();
+        std::fs::write(engine, b"engine").unwrap();
+
+        // No `model-cache` folder: reading it used to abort the repair with "os error 3".
+        assert!(!installation_assets_exist(&root));
+        std::fs::create_dir_all(root.join("model-cache")).unwrap();
+        assert!(!installation_assets_exist(&root));
+    }
+
+    #[tokio::test]
+    async fn status_tells_an_unfinished_install_from_a_moved_one() {
+        let temp = tempfile::tempdir().unwrap();
+        let engines = temp.path().to_path_buf();
+        let root = engines.join("managed").join("maia3");
+        std::fs::create_dir_all(&root).unwrap();
+
+        std::fs::write(root.join(INSTALLING_MARKER), b"installing").unwrap();
+        let status = get_managed_maia_status(engines.clone()).await.unwrap();
+        assert!(status.needs_repair && status.interrupted);
+
+        std::fs::write(root.join(MANIFEST_FILENAME), b"{}").unwrap();
+        let status = get_managed_maia_status(engines.clone()).await.unwrap();
+        assert!(status.needs_repair && !status.interrupted);
+
+        std::fs::remove_dir_all(&root).unwrap();
+        let status = get_managed_maia_status(engines).await.unwrap();
+        assert!(!status.needs_repair && !status.interrupted);
     }
 
     #[tokio::test]

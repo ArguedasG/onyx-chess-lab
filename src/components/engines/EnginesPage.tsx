@@ -44,7 +44,11 @@ import { useTranslation } from "react-i18next";
 import useSWRImmutable from "swr/immutable";
 import { match, P } from "ts-pattern";
 import { commands } from "@/bindings";
-import { maiaNeedsRepairAtom, useOpenEngineSetup } from "@/hooks/useRecommendedEngines";
+import {
+  maiaNeedsRepairAtom,
+  maiaRepairInterruptedAtom,
+  useOpenEngineSetup,
+} from "@/hooks/useRecommendedEngines";
 import { Route } from "@/routes/engines";
 import { enginesAtom } from "@/state/atoms";
 import {
@@ -69,6 +73,7 @@ export default function EnginesPage() {
 
   const [engines, setEngines] = useAtom(enginesAtom);
   const maiaNeedsRepair = useAtomValue(maiaNeedsRepairAtom);
+  const maiaRepairInterrupted = useAtomValue(maiaRepairInterruptedAtom);
   const openEngineSetup = useOpenEngineSetup();
   const enginesList = useMemo(() => engines ?? [], [engines]);
   const { selected, add } = Route.useSearch();
@@ -120,7 +125,11 @@ export default function EnginesPage() {
           title={t("Engines.ManagedMaia.NeedsRepair")}
         >
           <Group justify="space-between" align="center" gap="sm" wrap="wrap">
-            <Text size="sm">{t("Engines.ManagedMaia.NeedsRepairBanner")}</Text>
+            <Text size="sm">
+              {maiaRepairInterrupted
+                ? t("Engines.ManagedMaia.InterruptedBanner")
+                : t("Engines.ManagedMaia.NeedsRepairBanner")}
+            </Text>
             <Button
               size="xs"
               color="yellow"

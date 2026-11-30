@@ -34,6 +34,9 @@ const setupErrorAtom = atom<Record<RecommendedEngine, string | null>>({
 /** True when Onyx's managed Maia 3 installation exists on disk but needs repair (e.g. after migration). */
 export const maiaNeedsRepairAtom = atom<boolean>(false);
 
+/** True when that repair is for an installation that never finished, not one that was moved. */
+export const maiaRepairInterruptedAtom = atom<boolean>(false);
+
 function errorMessage(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
 }

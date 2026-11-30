@@ -1502,7 +1502,12 @@ localStoragePending: boolean;
  */
 enCroissantNoticePending: boolean }
 export type ManagedMaiaInstallation = { name: string; version: string; path: string; args: string[]; elo: number; installedSizeMb: number; requiredFreeSpaceMb: number; sourceUrl: string; sourceRevision: string; modelUrl: string; modelRevision: string; modelSha256: string; license: string; pythonVersion: string; uvVersion: string }
-export type ManagedMaiaStatus = { installed: boolean; needsRepair: boolean; installation: ManagedMaiaInstallation | null }
+export type ManagedMaiaStatus = { installed: boolean; needsRepair: boolean; 
+/**
+ * The repair is for an installation that never finished (no manifest was written), not for
+ * a complete one that stopped working, e.g. after the data folder moved.
+ */
+interrupted: boolean; installation: ManagedMaiaInstallation | null }
 export type ManifestHardware = { operatingSystem: string; architecture: string; logicalCpus: bigint }
 export type ModelGameBatchConfig = { ownerId: string; gameConfig: GameConfig; gameCount: number; alternateColors: boolean; 
 /**
