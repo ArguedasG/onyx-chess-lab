@@ -715,6 +715,9 @@ pub async fn measure_player_style(
 }
 
 #[cfg(test)]
+mod bench;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

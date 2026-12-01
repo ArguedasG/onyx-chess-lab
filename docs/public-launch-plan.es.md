@@ -1,7 +1,7 @@
 # Plan de lanzamiento público — Onyx Chess Lab
 
 > Documento de contexto y traspaso entre sesiones.
-> Última actualización: 2026-11-28 (Etapa 4: workflow de firma con SignPath preparado y apagado; falta la solicitud y la configuración del autor).
+> Última actualización: 2026-11-28 (Etapa 4: workflow de firma con SignPath preparado y apagado; la solicitud se pospone hasta después de la primera difusión. Siguiente: Etapa 5).
 
 ## 1. Contexto y restricciones del proyecto
 
@@ -156,6 +156,12 @@
 ### Etapa 4 — Firma gratuita de Windows con SignPath Foundation (\$0)
 
 - **Requisitos cumplidos:** licencia GPLv3 (OSI), repo público sin código propietario, releases públicos, CI automatizado en GitHub Actions, página del proyecto y política de firma pública (alojadas en la web de Etapa 3).
+- **Decisión (2026-11-28): la solicitud a SignPath se pospone hasta después de la primera difusión (Etapa 6).**
+  - SignPath Foundation exige, para programas ejecutables, una reputación verificable ("we cannot sign binaries based on source code that nobody knows"). Con el repo recién publicado (1 estrella, 0 forks) el rechazo es probable, y no hay mecanismo de apelación.
+  - Nada depende de la firma: la Etapa 5 sigue sin ella, el workflow queda apagado y las versiones salen sin firma Authenticode, como hasta ahora. El actualizador sigue protegido por minisign.
+  - Costo aceptado mientras tanto: aviso de SmartScreen (editor "Desconocido") para usuarios nuevos de Windows, posible bloqueo por Smart App Control en algunos Windows 11, más falsos positivos de antivirus y equipos administrados que no permiten instalar. La guía de instalación de Windows ya explica cómo continuar.
+  - Cuando haya difusión: enviar la solicitud citando esos enlaces en el campo _Reputation_. Las respuestas del formulario quedaron preparadas en la sesión del 2026-11-28 (nombre, URLs del dominio, tagline, descripción, Individual, GitHub Actions). No citar el contador de descargas de GitHub: incluye las consultas automáticas del actualizador.
+  - La página de descargas ya enlaza a la "Code signing policy" (requisito de SignPath para la _Download URL_).
 - **Avance (2026-11-28): workflow preparado, apagado hasta la aprobación.**
   - La política de firma de la web ya cumple lo que pide SignPath Foundation: título "Code signing policy", la frase "Free code signing provided by SignPath.io, certificate by SignPath Foundation", roles (autores, revisores, aprobadores), aprobación manual por versión y la sección de privacidad.
   - `.github/workflows/release.yml` (todo condicionado a la variable `SIGNPATH_ORGANIZATION_ID`; sin ella, las versiones salen sin firmar como hasta ahora):
@@ -165,7 +171,7 @@
     - Acciones fijadas por SHA, como el resto del workflow. El job `release` gana el permiso `actions: read`, que SignPath necesita para leer el job y el artefacto.
   - **Decisión (tarea 4):** por ahora se firma **solo el instalador**. Firmar también el `.exe` interno obliga a firmar antes de empaquetar (`bundle.windows.signCommand`), con una segunda aprobación por versión. Se revisa si Smart App Control da problemas reales.
   - **Pendiente (lo hace el autor):**
-    1. Solicitar el programa en [signpath.org/apply](https://signpath.org/apply). Si se va a comprar el dominio, conectarlo antes y usarlo como página del proyecto en la solicitud.
+    1. Solicitar el programa en [signpath.org/apply](https://signpath.org/apply), **después de la primera difusión** (ver la decisión de arriba). El dominio `onyxchesslab.org` ya está conectado y es la página del proyecto.
     2. Tras la aprobación, en SignPath: añadir el sistema de build de confianza _GitHub.com_ (Trusted Build Systems → Add predefined) y enlazarlo al proyecto; instalar la [GitHub App de SignPath](https://github.com/apps/signpath) en el repo; crear el proyecto (slug `onyx-chess-lab`) y la política de firma (slug `release-signing`) con aprobación manual; activar MFA en la cuenta de SignPath.
     3. Configuración de artefactos (comprobar en el editor de SignPath; la raíz es `zip-file` porque `upload-artifact` sube un ZIP):
        ```xml
@@ -204,21 +210,19 @@
 
 ### Etapa 6 — Difusión pública y futuro opcional (Cloud / IA)
 
-- Compartir Onyx en comunidades una vez listas las Etapas 3–5 (con pequeños ciclos intermedios de bugfixes y mejoras):
+- Compartir Onyx en comunidades una vez listas las Etapas 3 y 5 (con pequeños ciclos intermedios de bugfixes y mejoras). La firma de Windows **no** es requisito: la difusión sale con el instalador sin firmar y la guía de SmartScreen.
   - primero el grupo de ajedrez local (hispanohablante);
   - después TEC, clubes, Discord y Reddit.
+- **Después de la primera difusión:** enviar la solicitud a SignPath Foundation (Etapa 4) citando esas publicaciones como reputación. Orden: Etapa 5 → difusión sin firma → SignPath.
 - Evaluar servicios opcionales en la nube o IA paga únicamente si existe masa crítica real de usuarios y demanda validada (la app local continúa 100 % libre bajo GPLv3).
 
 ---
 
 ## 5. Para retomar en el próximo chat
 
-1. **Probar la actualización desde la app en Windows:** con 0.28.1 instalada, generar el instalador nuevo (`pnpm tauri build --bundles nsis`) y ejecutarlo con `/P /UPDATE`, igual que lo hace el actualizador. Comprobar que se conservan las bases, Análisis de jugadores y la clave de registro, y que Maia pide reparación. Si hay En Croissant instalado, comprobar que el aviso sale una sola vez.
-2. **Hacer commit** de los cambios de la Etapa 2 y de la revisión.
-3. **Publicar `v0.29.0` antes de empezar la web.** Las notas (EN/ES) deben mencionar:
-   - la nueva identidad y la migración automática de datos;
-   - que Maia 3 se repara en un clic tras actualizar;
-   - el aviso para quienes compartían carpeta con En Croissant (En Croissant empezará vacío y no se borró nada);
-   - los avisos de actualización en macOS y Linux.
-4. **Pedir a los dos testers de macOS** que actualicen de 0.28.x a 0.29.0 y confirmen que sus datos siguen ahí. Repetir en la VM de Linux si es posible. Hasta ahora la migración en esos sistemas solo está cubierta por tests unitarios.
-5. **Arrancar la Etapa 3** con las decisiones ya tomadas: web en `website/` dentro de este repo y completamente bilingüe (español por defecto, inglés con la misma prioridad).
+1. **Arrancar la Etapa 5 (pipeline de bases).** Es la siguiente etapa: la firma de Windows (Etapa 4) quedó pospuesta hasta después de la difusión y nada de la Etapa 5 depende de ella. Primeras tareas:
+   - escribir al autor de LumbrasGigaBase (tarea 1);
+   - medir el tamaño de cada base comprimida con `zstd` (tarea 2), que decide si hacen falta partes divididas;
+   - soporte de `.db3.zst` en Rust (tarea 3), que llega a los usuarios en una versión normal de la app.
+2. **Probar en la app** el nuevo "Ver solución" de Táctica (se reproduce en el tablero principal), que solo está cubierto por tests.
+3. **Pendientes del dominio en Porkbun:** 2FA, renovación automática, bloqueo de transferencia y, si se quiere, reenvío de correo.

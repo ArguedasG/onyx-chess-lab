@@ -21,6 +21,8 @@ mod engine_budget;
 mod error;
 mod game;
 #[cfg(test)]
+mod model_duel;
+#[cfg(test)]
 mod style_lab;
 
 mod fs;
