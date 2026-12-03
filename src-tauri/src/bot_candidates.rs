@@ -6,6 +6,10 @@
 //! an `info string onyx-policy v1 <uci>:<p> ...` line before every `bestmove`. A Maia without the
 //! wrapper still plays: its `bestmove` arrives with no policy and the caller falls back to it.
 //!
+//! DSC (ChessDS, a reimplementation of Maia 3 for stronger players) prints its own probabilities,
+//! one `info string <uci> (P: <percent>%)` line per listed move, as many as `MultiPV`; it needs no
+//! wrapper, only `prepare_policy_output`.
+//!
 //! The style (I-47) and strength (I-48) of the bots are built on these two primitives.
 
 use std::path::{Path, PathBuf};
@@ -22,6 +26,8 @@ const POLICY_SCRIPT_FILENAME: &str = "onyx_maia_policy.py";
 const POLICY_PREFIX: &str = "info string onyx-policy v1";
 /// Launchers the wrapper can stand in for (`maia3.presets._LAUNCHER_NAMES`).
 const MAIA_LAUNCHERS: [&str; 4] = ["maia3-3m-ablation", "maia3-5m", "maia3-23m", "maia3-79m"];
+/// Moves DSC lists with their probability: its `MultiPV` maximum, which covers almost all of it.
+const DSC_POLICY_MOVES: u32 = 20;
 /// Mate scores rank above any centipawn score, nearer mates first.
 const MATE_CP: i32 = 100_000;
 
@@ -47,6 +53,10 @@ pub fn policy_launch(
     args: &[String],
     scripts_dir: &Path,
 ) -> Result<Option<(PathBuf, Vec<String>)>, Error> {
+    if is_dsc_engine(engine_path) {
+        // DSC reports its probabilities by itself.
+        return Ok(Some((engine_path.to_path_buf(), args.to_vec())));
+    }
     let Some(launcher) = maia_launcher_name(engine_path) else {
         return Ok(None);
     };
@@ -86,6 +96,58 @@ pub fn policy_launch(
     Ok(Some((python, launch_args)))
 }
 
+/// A DSC engine: its standalone executable or Python preset (`dsc-79m`, `dsc-23m-fen`, `dsc-uci`…).
+pub fn is_dsc_engine(engine_path: &Path) -> bool {
+    engine_path
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .is_some_and(|stem| stem.to_lowercase().starts_with("dsc-"))
+}
+
+/// Makes a policy engine print its probabilities, after the caller's options and its `MultiPV`.
+/// Nothing for Maia (the wrapper does it); for DSC, its likelihood output with enough moves, and
+/// Maia's rating scale (Lichess, blitz) unless the caller set `RatingSystem` or `TimeControl`.
+pub async fn prepare_policy_output(
+    engine: &mut BaseEngine,
+    engine_path: &Path,
+    caller_options: &[String],
+) -> Result<(), Error> {
+    if !is_dsc_engine(engine_path) {
+        return Ok(());
+    }
+    engine
+        .set_option_if_supported("OutputMode", "likelihood")
+        .await?;
+    engine
+        .set_option_if_supported("MultiPV", DSC_POLICY_MOVES)
+        .await?;
+    let set_by_caller = |name: &str| caller_options.iter().any(|option| option == name);
+    if !set_by_caller("RatingSystem") {
+        engine
+            .set_option_if_supported("RatingSystem", "lichess")
+            .await?;
+    }
+    if !set_by_caller("TimeControl") {
+        engine
+            .set_option_if_supported("TimeControl", "blitz")
+            .await?;
+    }
+    Ok(())
+}
+
+/// One move of DSC's likelihood output: `info string e2e4 (P: 41.73%)`.
+fn parse_dsc_policy_line(line: &str) -> Option<MaiaCandidate> {
+    let (uci, tail) = line.strip_prefix("info string ")?.split_once(" (P: ")?;
+    if uci.len() < 4 || uci.len() > 5 || uci.contains(' ') {
+        return None;
+    }
+    let percent: f32 = tail.strip_suffix("%)")?.trim().parse().ok()?;
+    (percent.is_finite() && percent >= 0.0).then(|| MaiaCandidate {
+        uci: uci.to_string(),
+        probability: percent / 100.0,
+    })
+}
+
 fn maia_launcher_name(engine_path: &Path) -> Option<&'static str> {
     let stem = engine_path.file_stem()?.to_str()?.to_lowercase();
     MAIA_LAUNCHERS
@@ -111,11 +173,12 @@ pub fn parse_policy_line(line: &str) -> Option<Vec<MaiaCandidate>> {
     Some(candidates)
 }
 
-/// Waits for Maia's `bestmove` after a `go`, with the policy when the wrapper printed one.
+/// Waits for Maia's `bestmove` after a `go`, with the policy when the wrapper (or DSC) printed one.
 pub async fn wait_for_maia_move(
     engine: &mut BaseEngine,
 ) -> Result<(String, Option<Vec<MaiaCandidate>>), Error> {
     let mut policy = None;
+    let mut dsc: Vec<MaiaCandidate> = Vec::new();
     loop {
         let line = engine
             .reader_mut()
@@ -126,7 +189,13 @@ pub async fn wait_for_maia_move(
         engine.log_engine(&line);
         if let Some(candidates) = parse_policy_line(&line) {
             policy = Some(candidates);
+        } else if let Some(candidate) = parse_dsc_policy_line(&line) {
+            dsc.push(candidate);
         } else if let UciMessage::BestMove { best_move, .. } = vampirc_uci::parse_one(&line) {
+            if policy.is_none() && !dsc.is_empty() {
+                dsc.sort_by(|left, right| right.probability.total_cmp(&left.probability));
+                policy = Some(dsc);
+            }
             return Ok((best_move.to_string(), policy));
         }
     }
@@ -258,6 +327,41 @@ mod tests {
             ]
         );
         assert!(parse_policy_line("info depth 1 multipv 1 score cp 20 pv e2e4").is_none());
+    }
+
+    #[test]
+    fn dsc_lines_give_the_probability_of_each_move() {
+        let candidate = parse_dsc_policy_line("info string b5a4 (P: 90.94%)").unwrap();
+        assert_eq!(candidate.uci, "b5a4");
+        assert!((candidate.probability - 0.9094).abs() < 1e-6);
+        assert_eq!(
+            parse_dsc_policy_line("info string e7e8q (P: 0.0016%)").map(|c| c.uci),
+            Some("e7e8q".into())
+        );
+        // DSC's header and summary lines are not moves.
+        assert!(parse_dsc_policy_line(
+            "info string DSC DSC-79M: P = probability that the player to move plays the move"
+        )
+        .is_none());
+        assert!(parse_dsc_policy_line(
+            "info string DSC move probabilities, highest first: Ba4 90.94%, Bxc6 9.03%"
+        )
+        .is_none());
+    }
+
+    #[test]
+    fn dsc_engines_need_no_wrapper() {
+        let scripts = tempfile::tempdir().unwrap();
+        for name in ["dsc-79m.exe", "dsc-23m-fen", "DSC-150M.exe"] {
+            let path = Path::new("C:/engines").join(name);
+            assert!(is_dsc_engine(&path));
+            let (program, args) = policy_launch(&path, &["--x".into()], scripts.path())
+                .unwrap()
+                .unwrap();
+            assert_eq!(program, path);
+            assert_eq!(args, vec!["--x".to_string()]);
+        }
+        assert!(!is_dsc_engine(Path::new("C:/engines/maia3-5m.exe")));
     }
 
     #[test]

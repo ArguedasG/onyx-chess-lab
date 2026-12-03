@@ -163,7 +163,7 @@ fn build_setup(pgn: &Path, player: &str, max_positions: usize) -> BenchSetup {
             opponent_elo,
             test: is_test,
         };
-        for position in positions_of_game(&game.moves, &reference) {
+        for position in positions_of_game(&game.moves, &reference, 0) {
             let position = BenchPosition {
                 game: index,
                 moves: position.moves,
@@ -733,6 +733,7 @@ fn samples_of(
                 &policy,
                 &position.played,
                 position.test,
+                position.game as u32,
             )?;
             Some((index, sample))
         })
@@ -1062,7 +1063,7 @@ fn summary(out: &Path, setup: &BenchSetup, ratings: &[u32]) -> String {
                 .collect(),
         });
     }
-    let decision = summarize(&ordered, true, false);
+    let decision = summarize(&ordered, true, true, false);
     let _ = writeln!(
         text,
         "\nDecisión de Onyx con estos datos: {} → {}.",
@@ -1227,6 +1228,7 @@ fn the_rank_counts_the_moves_more_likely_than_the_one_played() {
         played: 1,
         phase: 1.0,
         test: true,
+        game: 0,
     };
     let (rank, log) = judged(&sample, StyleWeights::NEUTRAL, 1.0);
     assert_eq!(rank, 1);

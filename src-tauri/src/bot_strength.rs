@@ -71,6 +71,21 @@ pub fn strength_plan(elo: u32) -> StrengthPlan {
     }
 }
 
+/// The plan of a bot of level `elo`. A DSC bot is asked for its calibrated rating (`botModel.ts`
+/// sets it in the engine options) and plays without the filter: above 2400, DSC's own strength
+/// replaces it. It keeps the sampling of the level and the verification time of its style.
+pub fn bot_strength_plan(elo: u32, dsc: bool) -> StrengthPlan {
+    let plan = strength_plan(elo);
+    if !dsc {
+        return plan;
+    }
+    StrengthPlan {
+        filter_probability: 0.0,
+        margin_cp: 0,
+        ..plan
+    }
+}
+
 /// Keeps only the verified candidates within `margin_cp` of the best one, renormalized. Without a
 /// verification, the probabilities are left as they are.
 pub fn filtered_probabilities(
@@ -125,6 +140,16 @@ mod tests {
     use vampirc_uci::uci::ScoreValue;
 
     use super::*;
+
+    #[test]
+    fn a_dsc_bot_keeps_the_sampling_of_its_level_without_the_filter() {
+        for elo in [1500, 2600, 2800] {
+            let plan = bot_strength_plan(elo, true);
+            assert_eq!(plan.filter_probability, 0.0);
+            assert_eq!(plan.temperature_scale, strength_plan(elo).temperature_scale);
+        }
+        assert_eq!(bot_strength_plan(2600, false), strength_plan(2600));
+    }
 
     #[test]
     fn pure_maia_up_to_2400_and_maia_2400_with_a_filter_above() {

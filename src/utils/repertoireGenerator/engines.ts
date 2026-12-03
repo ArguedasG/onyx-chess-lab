@@ -10,8 +10,10 @@ import type { EngineView } from "./types";
 
 /** Engine lines per position: enough to judge the moves a human is likely to play. */
 export const ENGINE_LINES = 5;
-/** Maia samples per position: about 1.6 s each with Maia 3 5M on a laptop CPU. */
+/** Maia samples per position when it cannot report its probabilities (not the managed Maia). */
 export const MAIA_SAMPLES = 16;
+/** Scale of the counts built from Maia's probabilities: percentages, like a 100-sample estimate. */
+const POLICY_SCALE = 100;
 
 function settings(engine: LocalEngine): EngineOption[] {
     return (engine.settings ?? [])
@@ -71,8 +73,16 @@ export class EngineEvaluator {
  * How often Maia plays each move at an Elo, estimated by sampling (Maia hides its policy). Its
  * process lives until `close`.
  */
+/**
+ * How often Maia plays each move in a position. Maia 3 through Onyx's policy wrapper reports its
+ * probabilities, read in one query per position (`engineMovePolicy`); any other Maia is asked for
+ * a move `samples` times and the answers are counted. Counts are only compared with each other.
+ */
 export class MaiaSampler {
     private cache = new Map<string, Array<{ uci: string; count: number }>>();
+    /** Whether the engine reported its probabilities ("maiaPolicy") or was sampled ("maia"). */
+    basis: "maia" | "maiaPolicy" = "maia";
+    private policyUnsupported = false;
     constructor(
         readonly engine: LocalEngine,
         private elo: number,
@@ -84,18 +94,42 @@ export class MaiaSampler {
         const missing = [...new Set(fens.filter((fen) => !this.cache.has(positionKey(fen))))];
         if (missing.length > 0) {
             const elo = String(clampMaiaElo(this.elo));
-            const sampled = unwrap(
+            const options = [
+                { name: "Elo", value: elo },
+                { name: "SelfElo", value: elo },
+                { name: "OppoElo", value: elo },
+            ];
+            let sampled: Array<Array<{ uci: string; count: number }>> | null = null;
+            if (!this.policyUnsupported) {
+                const policy = unwrap(
+                    await commands.engineMovePolicy(
+                        this.id,
+                        this.engine.path,
+                        this.engine.args ?? [],
+                        missing,
+                        options,
+                    ),
+                );
+                if (policy) {
+                    this.basis = "maiaPolicy";
+                    sampled = policy.map((moves) =>
+                        moves.map((move) => ({
+                            uci: move.uci,
+                            count: move.probability * POLICY_SCALE,
+                        })),
+                    );
+                } else {
+                    this.policyUnsupported = true;
+                }
+            }
+            sampled ??= unwrap(
                 await commands.sampleEngineMoves(
                     this.id,
                     this.engine.path,
                     this.engine.args ?? [],
                     missing,
                     this.samples,
-                    [
-                        { name: "Elo", value: elo },
-                        { name: "SelfElo", value: elo },
-                        { name: "OppoElo", value: elo },
-                    ],
+                    options,
                 ),
             );
             missing.forEach((fen, index) =>

@@ -47,8 +47,13 @@ import {
   isMaiaEngine,
 } from "@/utils/humanBots";
 import { useSavedTwins, useTwinLookup } from "@/state/savedTwins";
+import { enginesAtom } from "@/state/atoms";
+import { useAtomValue } from "jotai";
+import { BotModelLine, useBotModel } from "./BotModelLine";
+import { humanModelEngines, humanModelName } from "@/utils/preparation/humanModels";
 import { rhythmOfClock } from "@/utils/botRating";
 import {
+  resolvePlay,
   resolveTwinProfile,
   TWIN_PROFILE_KEYS,
   type TwinProfileKey,
@@ -139,6 +144,7 @@ export function OpponentForm({
   const installedMaia = useInstalledMaia();
   const [eloDraft, setEloDraft] = useState<string | null>(null);
   const catalogRepertoireLabel = useCatalogRepertoireLabel();
+  const botModel = useBotModel(opponent.type === "humanBot" ? opponent.engine : null);
   const humanBotProfile = getHumanBotProfile(
     opponent.type === "humanBot" ? opponent.profileId : DEFAULT_HUMAN_BOT_PROFILE_ID,
   );
@@ -490,6 +496,7 @@ export function OpponentForm({
                   )
                 }
               />
+              <BotModelLine selected={opponent.engine} />
               <SavedTwinPicker
                 onPick={(twin) =>
                   setOpponent((prev) => (prev.type === "humanBot" ? { ...prev, twin } : prev))
@@ -516,18 +523,22 @@ export function OpponentForm({
             />
           )}
 
-          <EnginesSelect
-            engine={opponent.engine && isMaiaEngine(opponent.engine) ? opponent.engine : null}
-            filter={isMaiaEngine}
-            label={t("HumanBots.MaiaEngine", "Maia 3 engine")}
-            description={t(
-              "HumanBots.MaiaEngine.Desc",
-              "Local Maia 3 installation used by this profile.",
-            )}
-            setEngine={(engine) =>
-              setOpponent((prev) => (prev.type === "humanBot" ? { ...prev, engine } : prev))
-            }
-          />
+          {/* A twin plays with the human model of its profile, shown on its card; a bot with DSC
+              does not use the Maia chosen here. */}
+          {!opponent.twin && botModel?.model !== "dsc-79m" && (
+            <EnginesSelect
+              engine={opponent.engine && isMaiaEngine(opponent.engine) ? opponent.engine : null}
+              filter={isMaiaEngine}
+              label={t("HumanBots.MaiaEngine", "Maia 3 engine")}
+              description={t(
+                "HumanBots.MaiaEngine.Desc",
+                "Local Maia 3 installation used by this profile.",
+              )}
+              setEngine={(engine) =>
+                setOpponent((prev) => (prev.type === "humanBot" ? { ...prev, engine } : prev))
+              }
+            />
+          )}
         </Stack>
       )}
 
@@ -732,7 +743,13 @@ function TwinCard({
   const saved = lookup.get(twin.id);
   const rhythm = timeControl ? rhythmOfClock(timeControl) : null;
   const resolved = saved ? resolveTwinProfile(saved, rhythm, twin.profile ?? "auto") : null;
-  const play = resolved?.profile.play;
+  const engines = useAtomValue(enginesAtom);
+  const models = humanModelEngines(
+    (engines ?? []).filter((engine): engine is LocalEngine => engine.type === "local"),
+  );
+  // The model and rating it plays with, as the board resolves them.
+  const play = resolved ? resolvePlay(resolved.profile, new Set(models.keys())) : null;
+  const shownElo = resolved?.profile.rating ?? play?.elo ?? twin.elo;
   const timing =
     rhythm && (!saved || saved.timing === "player")
       ? twinTiming(
@@ -749,7 +766,7 @@ function TwinCard({
           <Text fw={600} lineClamp={1}>
             {t("Preparation.Twin.Name", "Twin of {{name}}", { name: twin.name })}
           </Text>
-          <Badge variant="light">{play?.elo ?? twin.elo} ELO</Badge>
+          <Badge variant="light">{shownElo} ELO</Badge>
         </Group>
         {saved && resolved ? (
           <>
@@ -764,6 +781,24 @@ function TwinCard({
                 },
               )}
             </Text>
+            {play && (
+              <Text size="xs" c="dimmed">
+                {play.automatic
+                  ? t(
+                      "Preparation.Twin.ModelLineAuto",
+                      "Human model: {{model}} (automatic for this level), at {{elo}} on its scale.",
+                      { model: humanModelName(play.model), elo: play.elo },
+                    )
+                  : t(
+                      "Preparation.Twin.ModelLine",
+                      "Human model: {{model}}, at {{elo}} on its scale.",
+                      {
+                        model: humanModelName(play.model),
+                        elo: play.elo,
+                      },
+                    )}
+              </Text>
+            )}
             <Select
               size="xs"
               label={t("Preparation.Twin.PlayProfile", "Profile in the game")}

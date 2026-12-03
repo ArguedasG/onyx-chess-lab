@@ -28,11 +28,13 @@ import { getEnginesDir } from "@/utils/directories";
 import { withManagedMaia } from "@/utils/engineSetup";
 import { type LocalEngine } from "@/utils/engines";
 import {
+  isManagedAddon,
   isManagedMaia,
   MANAGED_MAIA_PROGRESS_ID,
   managedMaiaToLocalEngine,
 } from "@/utils/managedMaia";
 import ProgressButton from "../common/ProgressButton";
+import ManagedAddonsSection from "./ManagedAddonsSection";
 
 function resultValue<T>(result: Result<T, string>): T {
   if (result.status === "ok") return result.data;
@@ -158,7 +160,10 @@ export default function ManagedMaiaCard({ opened }: { opened: boolean }) {
       const enginesDir = await getEnginesDir();
       resultValue(await commands.uninstallManagedMaia(enginesDir));
       setEngines(async (previous) =>
-        (await previous).filter((engine) => !(engine.type === "local" && isManagedMaia(engine))),
+        (await previous).filter(
+          (engine) =>
+            !(engine.type === "local" && (isManagedMaia(engine) || isManagedAddon(engine))),
+        ),
       );
       setStatus({ installed: false, needsRepair: false, interrupted: false, installation: null });
       setMaiaNeedsRepair(false);
@@ -289,6 +294,7 @@ export default function ManagedMaiaCard({ opened }: { opened: boolean }) {
               </Button>
             </Group>
           )}
+          {ready && !inProgress && <ManagedAddonsSection opened={opened} />}
         </Stack>
       </Paper>
 

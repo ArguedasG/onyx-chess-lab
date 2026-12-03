@@ -6,6 +6,7 @@ import {
     type BotPlayStyleId,
 } from "./botCatalogSpecs";
 import { generatedPlayerSpec, parseGeneratedPlayerId } from "./botGeneratedPlayers";
+import { type BotModel, botModelRating } from "./botModelScale";
 import { type BotOpeningFamilyId, botFamilyLines } from "./botOpenings";
 import type { EngineSettings, LocalEngine } from "./engines";
 import { RANDOM_SEED_PLACEHOLDER } from "./engines";
@@ -1079,6 +1080,7 @@ export function buildHumanBotTraceHeaders(
     color: "White" | "Black",
     humanTiming = true,
     modelVersion = "",
+    model: BotModel = "maia3",
 ): Record<string, string> {
     return {
         [`${color}BotProfile`]: profile.id,
@@ -1096,16 +1098,29 @@ export function buildHumanBotTraceHeaders(
         [`${color}BotRepertoire`]: profile.repertoireId,
         [`${color}BotRepertoireVersion`]: profile.repertoire.version.toString(),
         [`${color}BotRepertoireMode`]: profile.repertoire.mode,
-        [`${color}BotModel`]: HUMAN_BOT_MODEL_ID,
+        [`${color}BotModel`]: model === "maia3" ? HUMAN_BOT_MODEL_ID : model,
         [`${color}BotModelVersion`]: modelVersion || "unknown",
         [`${color}BotTemperature`]: profile.temperature.toString(),
         [`${color}BotTopP`]: profile.topP.toString(),
     };
 }
 
+/** A DSC engine (ChessDS): its standalone executable or Python preset, such as `dsc-79m`. */
+export function isDscEngine(engine: LocalEngine): boolean {
+    const file = (engine.path ?? "").split(/[\\/]/).pop()?.toLowerCase() ?? "";
+    return file.startsWith("dsc-");
+}
+
+/**
+ * A human-move engine: Maia 3, or DSC (a reimplementation of Maia 3 for stronger players). Such
+ * engines are never used for objective analysis. Where the app picks a Maia by itself, Maia comes
+ * first (`maiaChoice.ts`); the catalog bots pick their model in `botModel.ts`, where DSC plays at
+ * the rating calibrated for each level.
+ */
 export function isMaiaEngine(engine: LocalEngine): boolean {
     const identity = `${engine.name} ${engine.path}`.toLowerCase();
     return (
+        isDscEngine(engine) ||
         identity.includes("maia3") ||
         identity.includes("maia 3") ||
         (engine.args ?? []).some(
@@ -1131,11 +1146,18 @@ export function buildHumanBotEngineArgs(args: readonly string[]): string[] {
     return result;
 }
 
+/**
+ * Options of a catalog bot's engine. With DSC (`model` "dsc-79m") the bot's rating is the one DSC
+ * is asked for to play at its level (`botModel.ts`); the opponent's stays on Maia's scale, as in
+ * the calibration duels.
+ */
 export function buildHumanBotEngineSettings(
     profile: HumanBotProfile,
     opponentElo: number,
     baseSettings: EngineSettings = [],
+    model: BotModel = "maia3",
 ): EngineSettings {
+    const elo = botModelRating(model, profile.elo);
     const controlledOptions = new Set([
         "Elo",
         "SelfElo",
@@ -1143,6 +1165,8 @@ export function buildHumanBotEngineSettings(
         "Temperature",
         "TopP",
         "MultiPV",
+        "RatingSystem",
+        "TimeControl",
     ]);
     const preservedSettings = baseSettings.filter(
         (setting) => !controlledOptions.has(setting.name),
@@ -1150,11 +1174,18 @@ export function buildHumanBotEngineSettings(
 
     return [
         ...preservedSettings,
-        { name: "Elo", value: profile.elo },
-        { name: "SelfElo", value: profile.elo },
+        { name: "Elo", value: elo },
+        { name: "SelfElo", value: elo },
         { name: "OppoElo", value: opponentElo },
         { name: "Temperature", value: profile.temperature },
         { name: "TopP", value: profile.topP },
         { name: "MultiPV", value: 1 },
+        // The scale DSC was calibrated on: Lichess ratings, blitz.
+        ...(model === "dsc-79m"
+            ? [
+                  { name: "RatingSystem", value: "lichess" },
+                  { name: "TimeControl", value: "blitz" },
+              ]
+            : []),
     ];
 }

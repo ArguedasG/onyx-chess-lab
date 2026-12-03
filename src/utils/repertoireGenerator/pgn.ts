@@ -57,9 +57,11 @@ export function difficultyText(value: Difficulty, elo: number, t: Translate): st
                     ? t("Generator.Difficulty.FromGames", "from {{count}} games", {
                           count: value.sample,
                       })
-                    : t("Generator.Difficulty.FromMaia", "Maia, {{count}} samples", {
-                          count: value.sample,
-                      }),
+                    : value.basis === "maiaPolicy"
+                      ? t("Generator.Difficulty.FromMaiaPolicy", "Maia's probabilities")
+                      : t("Generator.Difficulty.FromMaia", "Maia, {{count}} samples", {
+                            count: value.sample,
+                        }),
         },
     );
 }

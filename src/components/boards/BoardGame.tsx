@@ -1,3 +1,4 @@
+import type { LocalEngine } from "@/utils/engines";
 import {
   ActionIcon,
   Box,
@@ -55,6 +56,7 @@ import {
 import type { ChessgroundRef } from "@/chessground/Chessground";
 import {
   activeTabAtom,
+  botModelChoiceAtom,
   enginesAtom,
   flipBoardAfterMoveAtom,
   currentGameIdAtom,
@@ -114,7 +116,14 @@ import {
   isMaiaEngine,
   MAIA_ELO_MIN,
 } from "@/utils/humanBots";
-import { profileBook, resolveTwinProfile } from "@/utils/preparation/savedTwins";
+import {
+  clampModelElo,
+  humanModelEngines,
+  isDscModel,
+  startingRating,
+} from "@/utils/preparation/humanModels";
+import { profileBook, resolvePlay, resolveTwinProfile } from "@/utils/preparation/savedTwins";
+import { type BotModel, resolveBotModel } from "@/utils/botModel";
 import { TWIN_ELO_MAX, twinRepertoire, twinTiming } from "@/utils/preparation/twin";
 import {
   buildHumanBotGameMeasurement,
@@ -204,12 +213,14 @@ function hasConfiguredPlayer(settings: OpponentSettings): boolean {
 
 function toMeasurementPlayer(
   settings: OpponentSettings,
-  humanTimingOverride?: boolean,
+  humanTimingOverride: boolean | undefined,
+  model: { model: BotModel; engine: LocalEngine } | null,
 ): HumanBotMeasurementPlayer | null {
   if (settings.type !== "humanBot" || settings.twin) return null;
   return {
     profile: getHumanBotProfile(settings.profileId),
-    modelVersion: settings.engine?.version ?? null,
+    modelId: model?.model,
+    modelVersion: (model?.engine ?? settings.engine)?.version ?? null,
     humanTimingEnabled: humanTimingOverride ?? settings.humanTiming ?? true,
     timeControl: settings.timeControl,
   };
@@ -389,7 +400,11 @@ function BoardGame({ generatorMode = false }: { generatorMode?: boolean }) {
   const [botRatings, setBotRatings] = useAtom(botRatingsAtom);
   const sessions = useAtomValue(sessionsAtom);
   /** The rating at stake in the current game: its rhythm and the bot's rating there. */
-  const gameRatingRef = useRef<{ rhythm: RatedRhythm; botRating: number } | null>(null);
+  const gameRatingRef = useRef<{
+    rhythm: RatedRhythm;
+    botRating: number;
+    model?: BotModel;
+  } | null>(null);
   // Read when a game ends, without subscribing the game listeners to them again.
   const ratingContextRef = useRef({ botRatings, sessions, t });
   ratingContextRef.current = { botRatings, sessions, t };
@@ -402,7 +417,37 @@ function BoardGame({ generatorMode = false }: { generatorMode?: boolean }) {
   const endgameAutoStartAttemptedRef = useRef(false);
   const storedEngines = useAtomValue(enginesAtom);
   const objectiveEngine = useMemo(() => findObjectiveEngine(storedEngines), [storedEngines]);
+  /** The installed engine of each human model, for twins. */
+  const humanModels = useMemo(
+    () =>
+      humanModelEngines(
+        (storedEngines ?? []).filter((engine): engine is LocalEngine => engine.type === "local"),
+      ),
+    [storedEngines],
+  );
+  const botModelChoice = useAtomValue(botModelChoiceAtom);
+  /** The model and engine a catalog bot plays with, given the Maia chosen for it. */
+  const botModelFor = useCallback(
+    (selected: LocalEngine | null | undefined) =>
+      resolveBotModel(
+        (storedEngines ?? []).filter((engine): engine is LocalEngine => engine.type === "local"),
+        botModelChoice,
+        selected,
+      ),
+    [storedEngines, botModelChoice],
+  );
+  // For the end-of-game effect, which should not subscribe again when the engines change.
+  const botModelForRef = useRef(botModelFor);
+  botModelForRef.current = botModelFor;
   const endgameOpponent = players.white.type === "human" ? players.black : players.white;
+
+  /** Version and model of the bot's engine for its game tags. */
+  function botModelHeaderArgs(
+    resolved: ReturnType<typeof botModelFor>,
+    selected: LocalEngine | null | undefined,
+  ): [string | undefined, BotModel | undefined] {
+    return [resolved?.engine.version ?? selected?.version, resolved?.model];
+  }
   const endgameWatch = useEndgameObjectiveWatch({
     gameId,
     active:
@@ -680,13 +725,20 @@ function BoardGame({ generatorMode = false }: { generatorMode?: boolean }) {
     if (!twin) return null;
     const rhythm = settings.timeControl ? rhythmOfClock(settings.timeControl) : null;
     const resolved = resolveTwinProfile(twin, rhythm, settings.twin.profile ?? "auto");
-    return resolved ? { twin, profile: resolved.profile } : null;
+    if (!resolved) return null;
+    // The model and rating it plays with: its level's among the installed ones by default.
+    const play = resolvePlay(resolved.profile, new Set(humanModels.keys()));
+    return { twin, profile: resolved.profile, play };
   }
 
-  /** The rating a bot side plays at: its twin profile's or its catalogue profile's. */
+  /**
+   * The rating a bot side plays at: a twin's player's own rating (its model may use another
+   * scale) or its catalogue profile's.
+   */
   function botElo(settings: OpponentSettings & { type: "humanBot" }) {
     if (!settings.twin) return getHumanBotProfile(settings.profileId).elo;
-    return resolveTwin(settings)?.profile.play.elo ?? settings.twin.elo;
+    const resolved = resolveTwin(settings);
+    return resolved?.profile.rating ?? resolved?.play.elo ?? settings.twin.elo;
   }
 
   /**
@@ -720,15 +772,26 @@ function BoardGame({ generatorMode = false }: { generatorMode?: boolean }) {
       // A saved or session twin plays with the profile of the game's rhythm; a twin of version 1
       // whose book is gone plays as Maia at its rating.
       const resolved = resolveTwin(settings);
-      const play = resolved?.profile.play ?? {
+      const play = resolved?.play ?? {
         elo: twin.elo,
         aggression: twin.style?.aggression ?? 0,
         simplification: twin.style?.simplification ?? 0,
         temperature: 1,
+        model: "maia3" as const,
       };
-      // Above Maia's range the strength filter (I-48) plays the rest, as for the catalogue.
-      const targetElo = Math.max(MAIA_ELO_MIN, Math.min(TWIN_ELO_MAX, Math.trunc(play.elo)));
-      const elo = clampMaiaElo(targetElo);
+      // DSC takes the player's rating on its own scale and needs no strength filter; above
+      // Maia's range the filter (I-48) plays the rest, as for the catalogue.
+      const dsc = isDscModel(play.model);
+      const modelEngine = humanModels.get(play.model) ?? settings.engine;
+      const targetElo = dsc
+        ? clampModelElo(play.model, play.elo)
+        : Math.max(MAIA_ELO_MIN, Math.min(TWIN_ELO_MAX, Math.trunc(play.elo)));
+      const elo = dsc ? targetElo : clampMaiaElo(targetElo);
+      // Thinking times follow the player's level on Maia's scale.
+      const timingElo =
+        dsc && resolved
+          ? startingRating("maia3", resolved.profile.platform, resolved.profile.rating ?? elo)
+          : targetElo;
       const opponentElo = opponentSettings.type === "humanBot" ? botElo(opponentSettings) : elo;
       const book = resolved
         ? twinRepertoire(
@@ -742,53 +805,80 @@ function BoardGame({ generatorMode = false }: { generatorMode?: boolean }) {
       const timing =
         settings.timeControl && timingMode !== "none"
           ? timingMode === "catalog"
-            ? { ...humanBotTimingForElo(targetElo), fixedRhythm: false }
+            ? { ...humanBotTimingForElo(timingElo), fixedRhythm: false }
             : twinTiming(
                 resolved?.twin.thinking ?? twin.thinking,
                 rhythmOfClock(settings.timeControl),
-                humanBotTimingForElo(targetElo),
+                humanBotTimingForElo(timingElo),
               ).config
           : null;
       // Sampling from Maia's policy with the profile's temperature (1 by default: as often as a
       // player of that rating would). Its style reweighs the candidates like a catalogue
       // profile's; with Stockfish the bot applies the temperature itself.
+      // DSC samples by itself at the profile's temperature, on the scale of Lichess ratings the
+      // twin was measured with, and with the rhythm of the game.
+      const rhythm = settings.timeControl
+        ? rhythmOfClock(settings.timeControl)
+        : resolved && resolved.profile.key !== "general"
+          ? resolved.profile.key
+          : "blitz";
+      const withSampling = dsc || !objectiveEngine;
       const options = [
-        ...(settings.engine?.settings ?? []).filter(
+        ...(modelEngine?.settings ?? []).filter(
           (setting) =>
-            !["Elo", "SelfElo", "OppoElo", "Temperature", "TopP", "MultiPV"].includes(setting.name),
+            ![
+              "Elo",
+              "SelfElo",
+              "OppoElo",
+              "Temperature",
+              "TopP",
+              "MultiPV",
+              "RatingSystem",
+              "TimeControl",
+            ].includes(setting.name),
         ),
         { name: "Elo", value: elo },
         { name: "SelfElo", value: elo },
-        { name: "OppoElo", value: clampMaiaElo(opponentElo) },
-        { name: "Temperature", value: objectiveEngine ? 1 : play.temperature },
+        {
+          name: "OppoElo",
+          value: dsc ? clampModelElo(play.model, opponentElo) : clampMaiaElo(opponentElo),
+        },
+        { name: "Temperature", value: withSampling ? play.temperature : 1 },
         { name: "TopP", value: 1 },
         { name: "MultiPV", value: 1 },
+        ...(dsc
+          ? [
+              { name: "RatingSystem", value: "lichess" },
+              { name: "TimeControl", value: rhythm },
+            ]
+          : []),
       ];
       return {
         type: "engine",
         name: t("Preparation.Twin.Name", "Twin of {{name}}", { name: twin.name }),
-        path: settings.engine?.path ?? "",
-        version: settings.engine?.version ?? "",
+        path: modelEngine?.path ?? "",
+        version: modelEngine?.version ?? "",
         presetCategory: "humanLike",
         targetElo,
         seed: settings.seed ?? null,
-        args: buildHumanBotEngineArgs(settings.engine?.args ?? []),
+        args: buildHumanBotEngineArgs(modelEngine?.args ?? []),
         options: options.map((setting) => ({
           name: setting.name,
           value: setting.value?.toString() ?? "",
         })),
         openingRepertoire: book,
-        botPlay: objectiveEngine
-          ? {
-              aggression: play.aggression,
-              simplification: play.simplification,
-              elo: targetElo,
-              temperature: play.temperature,
-              topP: 1,
-              verifierPath: objectiveEngine.path,
-              verifierArgs: objectiveEngine.args ?? [],
-            }
-          : null,
+        botPlay:
+          objectiveEngine && !dsc
+            ? {
+                aggression: play.aggression,
+                simplification: play.simplification,
+                elo: targetElo,
+                temperature: play.temperature,
+                topP: 1,
+                verifierPath: objectiveEngine.path,
+                verifierArgs: objectiveEngine.args ?? [],
+              }
+            : null,
         humanTiming: settings.humanTiming === false ? null : timing,
         go: settings.timeControl ? null : { t: "Depth", c: 1 },
       };
@@ -796,6 +886,9 @@ function BoardGame({ generatorMode = false }: { generatorMode?: boolean }) {
 
     if (settings.type === "humanBot") {
       const profile = getHumanBotProfile(settings.profileId);
+      // Automatic: DSC at its calibrated rating when installed, else the chosen Maia.
+      const botModel = botModelFor(settings.engine);
+      const botEngine = botModel?.engine ?? settings.engine;
       const opponentElo =
         opponentSettings.type === "humanBot"
           ? getHumanBotProfile(opponentSettings.profileId).elo
@@ -805,18 +898,19 @@ function BoardGame({ generatorMode = false }: { generatorMode?: boolean }) {
       const engineSettings = buildHumanBotEngineSettings(
         profile,
         opponentElo,
-        settings.engine?.settings ?? [],
+        botEngine?.settings ?? [],
+        botModel?.model,
       );
 
       return {
         type: "engine",
         name: profile.name,
-        path: settings.engine?.path ?? "",
-        version: settings.engine?.version ?? "",
+        path: botEngine?.path ?? "",
+        version: botEngine?.version ?? "",
         presetCategory: "humanLike",
         targetElo: profile.elo,
         seed: settings.seed ?? null,
-        args: buildHumanBotEngineArgs(settings.engine?.args ?? []),
+        args: buildHumanBotEngineArgs(botEngine?.args ?? []),
         options: engineSettings.map((setting) => ({
           name: setting.name,
           value: setting.value?.toString() ?? "",
@@ -1016,6 +1110,7 @@ function BoardGame({ generatorMode = false }: { generatorMode?: boolean }) {
         gameRatingRef.current = {
           rhythm,
           botRating: botRatingAt(getHumanBotProfile(ratedMatch.bot.profileId).elo, rhythm),
+          model: botModelFor(ratedMatch.bot.engine)?.model,
         };
       }
     }
@@ -1125,8 +1220,11 @@ function BoardGame({ generatorMode = false }: { generatorMode?: boolean }) {
 
       if (playerSettings.white.type === "humanBot" && playerSettings.white.twin) {
         humanBotHeaders.WhiteTwinOf = playerSettings.white.twin.name;
-        const profile = resolveTwin(playerSettings.white)?.profile.key;
-        if (profile) humanBotHeaders.WhiteTwinProfile = profile;
+        const resolvedTwin = resolveTwin(playerSettings.white);
+        if (resolvedTwin) {
+          humanBotHeaders.WhiteTwinProfile = resolvedTwin.profile.key;
+          humanBotHeaders.WhiteTwinModel = resolvedTwin.play.model;
+        }
       } else if (playerSettings.white.type === "humanBot") {
         Object.assign(
           humanBotHeaders,
@@ -1134,14 +1232,20 @@ function BoardGame({ generatorMode = false }: { generatorMode?: boolean }) {
             getHumanBotProfile(playerSettings.white.profileId),
             "White",
             generatorMode ? false : (playerSettings.white.humanTiming ?? true),
-            playerSettings.white.engine?.version,
+            ...botModelHeaderArgs(
+              botModelFor(playerSettings.white.engine),
+              playerSettings.white.engine,
+            ),
           ),
         );
       }
       if (playerSettings.black.type === "humanBot" && playerSettings.black.twin) {
         humanBotHeaders.BlackTwinOf = playerSettings.black.twin.name;
-        const profile = resolveTwin(playerSettings.black)?.profile.key;
-        if (profile) humanBotHeaders.BlackTwinProfile = profile;
+        const resolvedTwin = resolveTwin(playerSettings.black);
+        if (resolvedTwin) {
+          humanBotHeaders.BlackTwinProfile = resolvedTwin.profile.key;
+          humanBotHeaders.BlackTwinModel = resolvedTwin.play.model;
+        }
       } else if (playerSettings.black.type === "humanBot") {
         Object.assign(
           humanBotHeaders,
@@ -1149,7 +1253,10 @@ function BoardGame({ generatorMode = false }: { generatorMode?: boolean }) {
             getHumanBotProfile(playerSettings.black.profileId),
             "Black",
             generatorMode ? false : (playerSettings.black.humanTiming ?? true),
-            playerSettings.black.engine?.version,
+            ...botModelHeaderArgs(
+              botModelFor(playerSettings.black.engine),
+              playerSettings.black.engine,
+            ),
           ),
         );
       }
@@ -1387,8 +1494,16 @@ function BoardGame({ generatorMode = false }: { generatorMode?: boolean }) {
         result: outcome,
         moves: payload.moves as GameMove[],
         players: {
-          white: toMeasurementPlayer(players.white, generatorMode ? false : undefined),
-          black: toMeasurementPlayer(players.black, generatorMode ? false : undefined),
+          white: toMeasurementPlayer(
+            players.white,
+            generatorMode ? false : undefined,
+            players.white.type === "humanBot" ? botModelForRef.current(players.white.engine) : null,
+          ),
+          black: toMeasurementPlayer(
+            players.black,
+            generatorMode ? false : undefined,
+            players.black.type === "humanBot" ? botModelForRef.current(players.black.engine) : null,
+          ),
         },
       });
 
@@ -1489,6 +1604,7 @@ function BoardGame({ generatorMode = false }: { generatorMode?: boolean }) {
               profileId: profile.id,
               botRating: ratedOutcome.botRating,
               score,
+              ...(ratedOutcome.model ? { model: ratedOutcome.model } : {}),
             })
           : null;
         if (ratingResult?.event) {

@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { ManagedMaiaInstallation, UciOptionConfig } from "@/bindings";
-import { withManagedMaia } from "./engineSetup";
-import { isManagedMaia, managedMaiaToLocalEngine, supportsManagedMaia } from "./managedMaia";
+import { withManagedAddon, withManagedMaia } from "./engineSetup";
+import type { LocalEngine } from "./engines";
+import {
+    isManagedAddon,
+    isManagedMaia,
+    managedMaiaToLocalEngine,
+    supportsManagedMaia,
+} from "./managedMaia";
 
 const installation: ManagedMaiaInstallation = {
     name: "Maia 3 5M",
@@ -84,6 +90,34 @@ describe("managed Maia registration", () => {
         expect(next).toHaveLength(2);
         expect(next[0].id).toBe("manual-maia");
         expect(next[1].id).toBe("legacy-managed");
+    });
+});
+
+describe("optional models of the managed Maia", () => {
+    const entry = (id: string, kind: "maia3" | "maia3-79m" | "dsc-79m"): LocalEngine => ({
+        type: "local",
+        id,
+        name: kind,
+        version: "0.1.0",
+        path: `C:/engines/managed/maia3/.venv/Scripts/${kind}.exe`,
+        args: [],
+        managed: { provider: "onyx", kind, version: "0.1.0" },
+    });
+
+    it("replaces only the entry of the same model and keeps Maia and the other model", () => {
+        const engines = [
+            entry("maia", "maia3"),
+            entry("dsc-old", "dsc-79m"),
+            entry("big", "maia3-79m"),
+        ];
+        const result = withManagedAddon(engines, entry("dsc-new", "dsc-79m"));
+        expect(result.map((engine) => engine.id)).toEqual(["maia", "big", "dsc-new"]);
+    });
+
+    it("tells the optional models apart from Maia itself", () => {
+        expect(isManagedAddon(entry("maia", "maia3"))).toBe(false);
+        expect(isManagedAddon(entry("dsc", "dsc-79m"))).toBe(true);
+        expect(isManagedAddon(entry("dsc", "dsc-79m"), "maia3-79m")).toBe(false);
     });
 });
 

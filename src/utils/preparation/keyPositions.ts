@@ -97,7 +97,7 @@ export async function rateKeyPositions(
                 ? position.moves.map((move) => ({ uci: move.uci, count: move.games }))
                 : (sampled[needMaia.indexOf(position)] ?? []);
             const found = frequencies.length
-                ? difficulty(view, frequencies, own ? "games" : "maia")
+                ? difficulty(view, frequencies, own ? "games" : (deps.maia?.basis ?? "maia"))
                 : null;
             const best = view.lines[0];
             const bestMove = position.moves.find((move) => move.uci === best?.uci);

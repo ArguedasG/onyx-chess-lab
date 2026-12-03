@@ -9,6 +9,8 @@ import type { LocalEngine } from "@/utils/engines";
 import { isMaiaEngine } from "@/utils/humanBots";
 import { lineSan, type PlayerBooks } from "@/utils/preparation/book";
 import { createTab } from "@/utils/tabs";
+import { preferredMaia } from "@/utils/maiaChoice";
+import { humanModelEngines } from "@/utils/preparation/humanModels";
 
 /**
  * Reminder that a preparation suggestion is a reading of past games, not a certainty (I-32).
@@ -160,7 +162,9 @@ export function usePreparationEngines() {
     );
     return {
       reference: local.find((engine) => !isMaiaEngine(engine)) ?? null,
-      maia: local.find((engine) => isMaiaEngine(engine)) ?? null,
+      maia: preferredMaia(local),
+      /** The installed engine of each human model, for twins. */
+      models: humanModelEngines(local),
     };
   }, [engines]);
 }

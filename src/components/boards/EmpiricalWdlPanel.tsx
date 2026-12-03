@@ -18,15 +18,9 @@ import type { EmpiricalWdlResult, EngineOption, GoMode } from "@/bindings";
 import { commands } from "@/bindings";
 import GoModeInput from "@/components/common/GoModeInput";
 import { enginesAtom } from "@/state/atoms";
-import type { LocalEngine } from "@/utils/engines";
-import {
-  clampMaiaElo,
-  DEFAULT_MAIA_ELO,
-  isMaiaEngine,
-  MAIA_ELO_MAX,
-  MAIA_ELO_MIN,
-} from "@/utils/humanBots";
+import { clampMaiaElo, DEFAULT_MAIA_ELO, MAIA_ELO_MAX, MAIA_ELO_MIN } from "@/utils/humanBots";
 import { unwrap } from "@/utils/unwrap";
+import { maiaEnginesByPreference } from "@/utils/maiaChoice";
 
 function percentage(value: number): string {
   return `${value.toFixed(1)}%`;
@@ -45,13 +39,7 @@ function resultLine(
 export default function EmpiricalWdlPanel({ experimentId }: { experimentId: string }) {
   const { t } = useTranslation();
   const allEngines = useAtomValue(enginesAtom);
-  const maiaEngines = useMemo(
-    () =>
-      (allEngines ?? []).filter(
-        (engine): engine is LocalEngine => engine.type === "local" && isMaiaEngine(engine),
-      ),
-    [allEngines],
-  );
+  const maiaEngines = useMemo(() => maiaEnginesByPreference(allEngines), [allEngines]);
   const [engineId, setEngineId] = useState("");
   const [maiaElo, setMaiaElo] = useState(DEFAULT_MAIA_ELO);
   const [goMode, setGoMode] = useState<GoMode>({ t: "Time", c: 200 });

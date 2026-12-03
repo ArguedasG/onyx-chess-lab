@@ -29,6 +29,7 @@ mod fs;
 mod identifier_migration;
 mod lexer;
 mod lichess_cloud;
+mod managed_addons;
 mod managed_engine;
 mod model_game_batch;
 mod model_game_experiment;
@@ -54,8 +55,8 @@ use db::{ActivePositionSearches, DatabaseProgress, GameQuery, PositionSearchCach
 use derivative::Derivative;
 use game::GameManager;
 use managed_engine::{
-    cancel_managed_maia_install, get_managed_maia_status, install_managed_maia,
-    uninstall_managed_maia,
+    cancel_managed_maia_install, get_managed_maia_free_space, get_managed_maia_status,
+    install_managed_maia, uninstall_managed_maia,
 };
 use model_game_batch::ModelGameBatchManager;
 use model_game_experiment::{
@@ -189,6 +190,7 @@ fn bindings_builder() -> tauri_specta::Builder<tauri::Wry> {
             analyze_game,
             evaluate_positions,
             move_sampler::sample_engine_moves,
+            move_sampler::engine_move_policy,
             move_sampler::close_engine_sampler,
             cancel_analysis,
             stop_engine,
@@ -301,9 +303,13 @@ fn bindings_builder() -> tauri_specta::Builder<tauri::Wry> {
             get_progress,
             clear_progress,
             get_managed_maia_status,
+            get_managed_maia_free_space,
             install_managed_maia,
             cancel_managed_maia_install,
             uninstall_managed_maia,
+            managed_addons::get_managed_addons_status,
+            managed_addons::install_managed_addon,
+            managed_addons::remove_managed_addon,
             get_sound_server_port,
             list_analysis_artifacts,
             read_analysis_artifact,

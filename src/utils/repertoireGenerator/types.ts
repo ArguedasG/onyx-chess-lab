@@ -109,8 +109,11 @@ export type Difficulty = {
     keepProbability: number;
     /** Moves that keep it (within the margin of the best). */
     goodMoves: string[];
-    /** Where the human move frequencies came from. */
-    basis: "games" | "maia";
+    /**
+     * Where the human move frequencies came from: the games, Maia's probabilities read in one query
+     * ("maiaPolicy") or Maia sampled several times ("maia", engines that do not report them).
+     */
+    basis: "games" | "maia" | "maiaPolicy";
     sample: number;
 };
 

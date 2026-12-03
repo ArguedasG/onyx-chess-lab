@@ -4,14 +4,28 @@
  * rhythm** with enough games (its own book, rating, style and variability) plus a general one
  * with every game. A game uses the profile of its clock's rhythm, the nearest rhythm with a
  * profile when there is none, and the general one without a clock.
+ *
+ * Twins v2 (plan "modelos humanos v2", step 4) add, without changing the file's version so older
+ * Onyx versions still read it: the model each profile plays with (`play.model`, Maia 3 5M when
+ * missing), the platform its ratings come from, and the first-three hits and game strips of each
+ * evaluation. A profile left at its default plays with the model of its level among the installed
+ * ones, at that model's rating for the player (`resolvePlay`).
  */
 import { z } from "zod";
 import type { BookLine } from "@/bindings";
 import type { Rhythm } from "@/utils/botRating";
-import { clampMaiaElo, MAIA_ELO_MAX, MAIA_ELO_MIN } from "@/utils/humanBots";
+import { MAIA_ELO_MIN } from "@/utils/humanBots";
 import type { ProfileGame } from "@/utils/players/profileGames";
 import type { GeneratorColor } from "@/utils/repertoireGenerator/types";
 import { BOOK_PLIES, type PlayerBooks } from "./book";
+import {
+    autoModel,
+    HUMAN_MODELS,
+    type HumanModel,
+    platformOfGames,
+    RATING_PLATFORMS,
+    startingRating,
+} from "./humanModels";
 import { TWIN_ELO_MAX, TWIN_RHYTHMS, type TwinThinking } from "./twin";
 
 export const SAVED_TWINS_VERSION = 1;
@@ -33,6 +47,8 @@ const playSchema = z.object({
     aggression: z.number().min(-1).max(1),
     simplification: z.number().min(-1).max(1),
     temperature: z.number().min(0.3).max(3),
+    /** The model it plays with; Maia 3 5M when missing (every twin before v2). */
+    model: z.enum(HUMAN_MODELS).optional(),
 });
 export type TwinPlay = z.infer<typeof playSchema>;
 
@@ -41,7 +57,12 @@ export function neutralPlay(elo: number): TwinPlay {
     return { elo, aggression: 0, simplification: 0, temperature: 1 };
 }
 
-const fitSchema = z.object({ logLikelihood: z.number(), top: z.number() });
+const fitSchema = z.object({
+    logLikelihood: z.number(),
+    top: z.number(),
+    /** Share of moves among the model's three most likely; missing before v2. */
+    top3: z.number().optional(),
+});
 
 const evaluationSchema = z.object({
     at: z.string(),
@@ -59,6 +80,8 @@ const evaluationSchema = z.object({
     simplification: z.object({ delta: z.number(), stdError: z.number() }).optional(),
     /** Maia alone at each rating tried. */
     eloFits: z.array(z.object({ elo: z.number(), fit: fitSchema })).default([]),
+    /** The checked games, oldest first: the rank of each move played (`1`, `2`, `3` or `x`). */
+    strips: z.array(z.object({ day: z.string().nullable(), ranks: z.string() })).optional(),
 });
 export type TwinEvaluation = z.infer<typeof evaluationSchema>;
 
@@ -73,6 +96,8 @@ const profileSchema = z.object({
     black: z.number(),
     /** The player's latest rating at this rhythm (any rhythm for the general profile). */
     rating: z.number().nullable(),
+    /** Where the games (and so the rating) come from; missing before v2. */
+    platform: z.enum(RATING_PLATFORMS).optional(),
     books: z.object({ white: z.array(lineSchema), black: z.array(lineSchema) }),
     play: playSchema,
     origin: z.enum(["default", "measured", "fitted", "manual"]),
@@ -192,6 +217,7 @@ export function buildProfile(
         white: games.filter((game) => game.isWhite).length,
         black: games.filter((game) => !game.isWhite).length,
         rating,
+        platform: platformOfGames(games),
         books: {
             white: toStoredLines(books.white.lines),
             black: toStoredLines(books.black.lines),
@@ -215,6 +241,46 @@ export function refreshProfile(previous: TwinProfile | undefined, next: TwinProf
         origin: previous.origin,
         evaluations: previous.evaluations,
     };
+}
+
+/** How a profile plays right now: its way of playing with the model resolved. */
+export type ResolvedPlay = TwinPlay & {
+    model: HumanModel;
+    /** The model was chosen by Onyx (a profile at its default), not stored in the profile. */
+    automatic: boolean;
+    /** The stored model is not installed: it plays with Maia 3 5M at its rating instead. */
+    fallback: boolean;
+};
+
+/**
+ * The model and settings a profile plays with. A profile at its default follows the level: the
+ * model `autoModel` picks among the installed ones, at that model's rating for the player. A
+ * fitted or hand-made one keeps its own; if its model is gone, Maia 3 5M takes over at the
+ * player's converted rating (Maia 79M shares Maia's scale and keeps the rating).
+ */
+export function resolvePlay(
+    profile: Pick<TwinProfile, "play" | "origin" | "rating" | "platform">,
+    installed: ReadonlySet<HumanModel>,
+): ResolvedPlay {
+    const rating = profile.rating ?? profile.play.elo;
+    if (profile.origin === "default") {
+        const model = autoModel(installed, profile.platform, rating);
+        return {
+            ...neutralPlay(startingRating(model, profile.platform, rating)),
+            model,
+            automatic: true,
+            fallback: false,
+        };
+    }
+    const stored = profile.play.model ?? "maia3";
+    if (installed.has(stored) || stored === "maia3") {
+        return { ...profile.play, model: stored, automatic: false, fallback: false };
+    }
+    const elo =
+        stored === "maia3-79m"
+            ? profile.play.elo
+            : startingRating("maia3", profile.platform, rating);
+    return { ...profile.play, elo, model: "maia3", automatic: false, fallback: true };
 }
 
 /** How much longer than blitz a rhythm thinks, to find the nearest one. */
@@ -256,16 +322,6 @@ export function resolveTwinProfile(
 /** The book lines of a profile for the color the twin plays. */
 export function profileBook(profile: TwinProfile, color: GeneratorColor): BookLine[] {
     return fromStoredLines(profile.books[color]);
-}
-
-/** Maia ratings tried by the autotune: the profile's and up to ±200, within Maia's range. */
-export function autotuneElos(elo: number): { base: number; extra: number[] } {
-    const base = clampMaiaElo(elo);
-    if (elo > MAIA_ELO_MAX) return { base, extra: [] };
-    const extra = [-200, -100, 100, 200]
-        .map((offset) => clampMaiaElo(base + offset))
-        .filter((value, index, all) => value !== base && all.indexOf(value) === index);
-    return { base, extra };
 }
 
 /** Adds an evaluation to a profile, newest first, keeping the last few. */

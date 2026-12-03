@@ -22,7 +22,7 @@ use crate::{
         score_to_cp, top_candidates, verify_candidates, wait_for_maia_move, MaiaCandidate,
         VerifiedCandidate,
     },
-    bot_strength::{filtered_probabilities, strength_plan},
+    bot_strength::{filtered_probabilities, StrengthPlan},
     engine::{BaseEngine, GoMode},
     error::Error,
 };
@@ -56,8 +56,8 @@ impl BotPlayConfig {
 
 /// Candidates checked: the likely ones up to this probability mass and count, plus extra ones the
 /// style favours.
-const LIKELY_MASS: f32 = 0.9;
-const LIKELY_MAX: usize = 6;
+pub(crate) const LIKELY_MASS: f32 = 0.9;
+pub(crate) const LIKELY_MAX: usize = 6;
 const STYLE_EXTRA: usize = 3;
 
 /// The move a bot chose and how (the details feed the style lab).
@@ -182,6 +182,7 @@ pub async fn choose_bot_move(
     maia: &mut BaseEngine,
     verifier: Option<&mut BaseEngine>,
     config: &BotPlayConfig,
+    plan: &StrengthPlan,
     position: &Chess,
     fen: &str,
     moves: &[String],
@@ -221,7 +222,6 @@ pub async fn choose_bot_move(
         .map(|(candidate, traits, _)| (candidate.clone(), *traits))
         .collect();
     let weights = config.weights().for_position(position);
-    let plan = strength_plan(config.elo);
     let mut verified = Vec::new();
     let mut filtered = false;
     let probabilities = match verifier {

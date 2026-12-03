@@ -125,7 +125,8 @@ export async function findSurprises(
                 );
             else if (view) {
                 const frequencies = sampled[needMaia.indexOf(afterFens[i])];
-                if (frequencies?.length) found = difficulty(view, frequencies, "maia");
+                if (frequencies?.length && deps.maia)
+                    found = difficulty(view, frequencies, deps.maia.basis);
             }
             surprises.push({
                 index,

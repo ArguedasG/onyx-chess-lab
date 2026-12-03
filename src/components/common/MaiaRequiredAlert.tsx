@@ -6,17 +6,12 @@ import { useTranslation } from "react-i18next";
 import { useOpenEngineSetup } from "@/hooks/useRecommendedEngines";
 import { enginesAtom } from "@/state/atoms";
 import type { LocalEngine } from "@/utils/engines";
-import { isMaiaEngine } from "@/utils/humanBots";
+import { preferredMaia } from "@/utils/maiaChoice";
 
 /** The first installed Maia 3 engine, or `null` when there is none. */
 export function useInstalledMaia(): LocalEngine | null {
   const engines = useAtomValue(enginesAtom);
-  return (
-    (engines ?? []).find(
-      (engine): engine is LocalEngine =>
-        engine.type === "local" && Boolean(engine.path) && isMaiaEngine(engine),
-    ) ?? null
-  );
+  return preferredMaia(engines);
 }
 
 /**

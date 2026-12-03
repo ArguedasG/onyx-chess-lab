@@ -10,10 +10,11 @@ import { findObjectiveEngine } from "@/components/boards/EndgameObjectiveWatch";
 import { enginesAtom } from "@/state/atoms";
 import { positionFromFen } from "@/utils/chessops";
 import { getBestMovesOnce, type LocalEngine } from "@/utils/engines";
-import { clampMaiaElo, isMaiaEngine } from "@/utils/humanBots";
+import { clampMaiaElo } from "@/utils/humanBots";
 import type { Puzzle } from "@/utils/puzzles";
 import { MaiaSampler } from "@/utils/repertoireGenerator/engines";
 import { canonicalUci, playUci } from "@/utils/repertoireGenerator/positions";
+import { preferredMaia } from "@/utils/maiaChoice";
 
 const SAMPLER_ID = "puzzle-candidates";
 const DECOYS = 3;
@@ -112,14 +113,7 @@ export default function PuzzleCandidates({
 }) {
   const { t } = useTranslation();
   const engines = useAtomValue(enginesAtom);
-  const maia = useMemo(
-    () =>
-      (engines ?? []).find(
-        (engine): engine is LocalEngine =>
-          engine.type === "local" && Boolean(engine.loaded) && isMaiaEngine(engine as LocalEngine),
-      ) ?? null,
-    [engines],
-  );
+  const maia = useMemo(() => preferredMaia(engines, { requireLoaded: true }), [engines]);
   const stockfish = useMemo(() => findObjectiveEngine(engines), [engines]);
   const fen = useMemo(() => playUci(puzzle.fen, puzzle.moves[0])?.fen ?? null, [puzzle]);
   const [options, setOptions] = useState<Option[] | null>(null);

@@ -64,6 +64,7 @@ import {
 } from "./GeneratorSettingsPanel";
 import { GeneratedTreeView, ResultSummary, SurpriseTable } from "./GeneratorResults";
 import { useGeneratorRun } from "./useGeneratorRun";
+import { preferredMaia } from "@/utils/maiaChoice";
 
 export type GeneratorLine = Array<{ fen: string; played?: { uci: string; san: string } }>;
 
@@ -184,7 +185,7 @@ export default function RepertoireGeneratorModal({
     [engines],
   );
   const referenceEngines = localEngines.filter((engine) => !isMaiaEngine(engine));
-  const maia = localEngines.find((engine) => isMaiaEngine(engine));
+  const maia = preferredMaia(localEngines) ?? undefined;
   const engine =
     referenceEngines.find((candidate) => candidate.id === settings.engineId) ?? referenceEngines[0];
   const running = state.status === "running";

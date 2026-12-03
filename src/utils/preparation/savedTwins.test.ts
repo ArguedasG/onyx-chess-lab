@@ -6,7 +6,6 @@ import { type ProfileGame, toProfileGame } from "@/utils/players/profileGames";
 import { resultProbabilities } from "@/utils/tournaments/simulation";
 import type { PlayerBooks } from "./book";
 import {
-    autotuneElos,
     buildProfile,
     fromStoredLines,
     gamesOfProfile,
@@ -165,13 +164,6 @@ describe("saved twin profiles", () => {
         expect(savedTwinsFileSchema.safeParse(JSON.parse(JSON.stringify(file))).success).toBe(true);
         const broken = { version: 1, twins: [{ ...file.twins[0], bookPlies: 99 }] };
         expect(savedTwinsFileSchema.safeParse(broken).success).toBe(false);
-    });
-
-    it("tries ratings around the profile's, within Maia's range", () => {
-        expect(autotuneElos(1500)).toEqual({ base: 1500, extra: [1300, 1400, 1600, 1700] });
-        expect(autotuneElos(650).extra).toEqual([600, 750, 850]);
-        // Above Maia the strength filter plays: no rating to fit.
-        expect(autotuneElos(2700).extra).toEqual([]);
     });
 
     it("builds the book from the most recent games of each color", () => {

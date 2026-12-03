@@ -41,8 +41,11 @@ import { twinStylesAtom } from "@/state/twinBots";
 import { DEFAULT_HUMAN_BOT_PROFILE_ID } from "@/utils/humanBots";
 import type { ProfileGame } from "@/utils/players/profileGames";
 import { BOOK_PLIES } from "@/utils/preparation/book";
+import type { LocalEngine } from "@/utils/engines";
+import { type HumanModel, isDscModel, startingRating } from "@/utils/preparation/humanModels";
 import {
   gamesOfProfile,
+  resolvePlay,
   type SavedTwin,
   TWIN_PROFILE_KEYS,
   TWIN_PROFILE_MIN_GAMES,
@@ -82,7 +85,7 @@ export default function TwinSection({
   const { t } = useTranslation();
   const navigate = useNavigate();
   const profileLabel = useProfileLabel();
-  const { maia } = usePreparationEngines();
+  const { maia, models } = usePreparationEngines();
   const { twins, save, remove } = useSavedTwins();
   const [drafts, setDrafts] = useAtom(twinDraftsAtom);
   const legacyStyle = useAtomValue(twinStylesAtom)[cardId]?.measurement;
@@ -461,7 +464,7 @@ export default function TwinSection({
             profile={profile}
             games={profileGames}
             name={name}
-            maia={maia}
+            engines={models}
             onChange={changeProfile}
           />
 
@@ -536,7 +539,7 @@ export default function TwinSection({
           <TwinFidelityCard
             games={profileGames}
             color={color}
-            elo={profile.play.elo}
+            elo={maiaScaleElo(profile, models)}
             name={name}
             maia={maia}
           />
@@ -544,6 +547,13 @@ export default function TwinSection({
       )}
     </Stack>
   );
+}
+
+/** The profile's rating on Maia's scale, for the fidelity check, which plays Maia 3 5M. */
+function maiaScaleElo(profile: TwinProfile, models: Map<HumanModel, LocalEngine>): number {
+  const play = resolvePlay(profile, new Set(models.keys()));
+  if (!isDscModel(play.model)) return play.elo;
+  return startingRating("maia3", profile.platform, profile.rating ?? play.elo);
 }
 
 function withoutCardDraft(drafts: Record<string, SavedTwin>, cardId: string) {

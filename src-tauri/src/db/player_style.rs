@@ -35,7 +35,9 @@ use super::{
     ConnectionOptions,
 };
 use crate::{
-    bot_candidates::{policy_launch, top_candidates, wait_for_maia_move, MaiaCandidate},
+    bot_candidates::{
+        policy_launch, prepare_policy_output, top_candidates, wait_for_maia_move, MaiaCandidate,
+    },
     bot_style::{move_traits, style_phase_factor, MoveTraits, StyleWeights, STYLE_STRENGTH},
     engine::{BaseEngine, GoMode},
     error::Error,
@@ -88,9 +90,18 @@ pub struct PlayerStyleRequest {
     /// Other Maia ratings tried by the fit (twin autotune); each one is another pass of Maia.
     #[serde(default)]
     pub extra_elos: Vec<u32>,
-    /// Whether the fit also tries the temperature (`TEMPERATURES`).
+    /// Whether the fit also tries the temperature (`TEMPERATURES`). A temperature other than 1
+    /// must gain `MIN_GAIN` on the older games to be chosen.
     #[serde(default)]
     pub fit_temperature: bool,
+    /// Whether the fit tries the style weights (`GRID`); without it they stay at 0. Twins v2 leave
+    /// them out: they did not help to predict any player measured (I-67).
+    #[serde(default)]
+    pub fit_style: Option<bool>,
+    /// The rhythm of the games (`bullet`, `blitz`, `rapid`, `classical`), for models that take it
+    /// (DSC); the others ignore it.
+    #[serde(default)]
+    pub time_control: Option<String>,
     /// Evaluates this configuration on every game instead of fitting one (a twin edited by hand).
     #[serde(default)]
     pub fixed: Option<TwinPlayConfig>,
@@ -131,6 +142,18 @@ pub struct StyleFit {
     pub log_likelihood: f64,
     /// Share of moves where the most likely move was the one played.
     pub top: f32,
+    /// Share of moves where the move played was among the three most likely.
+    pub top3: f32,
+}
+
+/// The moves of one checked game, in order: `1`, `2` or `3` for the rank the result gave the
+/// move played, `x` for a lower one.
+#[derive(Debug, Clone, Default, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct GameStrip {
+    /// Index of the game in the request.
+    pub game: u32,
+    pub ranks: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Type)]
@@ -152,6 +175,8 @@ pub struct PlayerStyleMeasurement {
     pub styled: StyleFit,
     /// Maia alone at each rating tried, on the same positions.
     pub elo_fits: Vec<EloFit>,
+    /// The result, game by game, on the positions that check it.
+    pub strips: Vec<GameStrip>,
     /// The result predicts the held-out games better than Maia alone.
     pub improves: bool,
     /// A fixed configuration was evaluated: nothing was fitted.
@@ -167,6 +192,8 @@ struct Sample {
     played: usize,
     phase: f32,
     test: bool,
+    /// Index of the game in the request.
+    game: u32,
 }
 
 /// A position of the player to measure: the moves from the start and the move played.
@@ -175,9 +202,10 @@ struct PositionToMeasure {
     played: String,
     opponent_elo: Option<i32>,
     test: bool,
+    game: u32,
 }
 
-fn positions_of_game(bytes: &[u8], game: &StyleGameRef) -> Vec<PositionToMeasure> {
+fn positions_of_game(bytes: &[u8], game: &StyleGameRef, index: u32) -> Vec<PositionToMeasure> {
     let mut chess = Chess::default();
     let mut moves: Vec<String> = Vec::new();
     let mut candidates = Vec::new();
@@ -198,6 +226,7 @@ fn positions_of_game(bytes: &[u8], game: &StyleGameRef) -> Vec<PositionToMeasure
                     .to_string(),
                 opponent_elo: game.opponent_elo,
                 test: game.test,
+                game: index,
             });
         }
         moves.push(
@@ -240,6 +269,7 @@ fn sample_of(
     policy: &[MaiaCandidate],
     played: &str,
     test: bool,
+    game: u32,
 ) -> Option<Sample> {
     let mut entries: Vec<(MaiaCandidate, MoveTraits)> = policy
         .iter()
@@ -289,6 +319,7 @@ fn sample_of(
         played,
         phase: style_phase_factor(chess),
         test,
+        game,
     })
 }
 
@@ -341,22 +372,56 @@ fn fit(samples: &[&Sample], weights: StyleWeights, temperature: f32) -> StyleFit
     }
     let mut log_likelihood = 0.0_f64;
     let mut top = 0;
+    let mut top3 = 0;
     for sample in samples {
         let probabilities = tempered(styled(sample, weights), temperature);
         log_likelihood += f64::from(probabilities[sample.played].max(1e-9)).ln();
-        let best = probabilities
-            .iter()
-            .enumerate()
-            .max_by(|a, b| a.1.total_cmp(b.1))
-            .map(|(index, _)| index);
-        if best == Some(sample.played) {
+        let rank = rank_of_played(sample, &probabilities);
+        if rank == 0 {
             top += 1;
+        }
+        if rank < 3 {
+            top3 += 1;
         }
     }
     StyleFit {
         log_likelihood: log_likelihood / samples.len() as f64,
         top: top as f32 / samples.len() as f32,
+        top3: top3 as f32 / samples.len() as f32,
     }
+}
+
+/// How many moves were more likely than the one played (0: it was the first choice). Ties count
+/// against the move played, so an even split never reads as a hit.
+fn rank_of_played(sample: &Sample, probabilities: &[f32]) -> usize {
+    let played = probabilities[sample.played];
+    probabilities
+        .iter()
+        .enumerate()
+        .filter(|&(index, &p)| index != sample.played && p >= played)
+        .count()
+}
+
+/// The checked positions game by game, in the order they were played.
+fn strips(samples: &[&Sample], weights: StyleWeights, temperature: f32) -> Vec<GameStrip> {
+    let mut result: Vec<GameStrip> = Vec::new();
+    for sample in samples {
+        let probabilities = tempered(styled(sample, weights), temperature);
+        let mark = match rank_of_played(sample, &probabilities) {
+            0 => '1',
+            1 => '2',
+            2 => '3',
+            _ => 'x',
+        };
+        match result.iter_mut().find(|strip| strip.game == sample.game) {
+            Some(strip) => strip.ranks.push(mark),
+            None => result.push(GameStrip {
+                game: sample.game,
+                ranks: mark.to_string(),
+            }),
+        }
+    }
+    result
 }
 
 fn deviation(samples: &[&Sample], trait_of: impl Fn(&MoveTraits) -> f32) -> TraitDeviation {
@@ -409,6 +474,7 @@ struct EloSamples {
 fn summarize(
     by_elo: &[EloSamples],
     fit_temperature: bool,
+    fit_style: bool,
     cancelled: bool,
 ) -> PlayerStyleMeasurement {
     let Some(base) = by_elo.first() else {
@@ -425,18 +491,25 @@ fn summarize(
     } else {
         &[1.0]
     };
+    let grid: &[f32] = if fit_style { &GRID } else { &[0.0] };
     // (rating index, weights, temperature) with the best log-likelihood on the older games.
     let mut best = (0, StyleWeights::NEUTRAL, 1.0_f32, f64::NEG_INFINITY);
     for (index, entry) in by_elo.iter().enumerate() {
         let (_, train) = split(&entry.samples);
         for &temperature in temperatures {
-            for aggression in GRID {
-                for simplification in GRID {
+            // A temperature other than 1 has to earn its place.
+            let penalty = if (temperature - 1.0).abs() < 1e-6 {
+                0.0
+            } else {
+                MIN_GAIN
+            };
+            for &aggression in grid {
+                for &simplification in grid {
                     let weights = StyleWeights {
                         aggression,
                         simplification,
                     };
-                    let score = fit(&train, weights, temperature).log_likelihood;
+                    let score = fit(&train, weights, temperature).log_likelihood - penalty;
                     if score > best.3 + 1e-9 {
                         best = (index, weights, temperature, score);
                     }
@@ -448,6 +521,7 @@ fn summarize(
     let (chosen_test, _) = split(&by_elo[index].samples);
     let maia = fit(&base_test, StyleWeights::NEUTRAL, 1.0);
     let styled_fit = fit(&chosen_test, weights, temperature);
+    let strips = strips(&chosen_test, weights, temperature);
     let baseline_chosen =
         index == 0 && weights == StyleWeights::NEUTRAL && (temperature - 1.0).abs() < 1e-6;
     PlayerStyleMeasurement {
@@ -466,6 +540,7 @@ fn summarize(
                 fit: fit(&split(&entry.samples).0, StyleWeights::NEUTRAL, 1.0),
             })
             .collect(),
+        strips,
         improves: !baseline_chosen
             && !base_test.is_empty()
             && styled_fit.log_likelihood > maia.log_likelihood + MIN_GAIN,
@@ -504,6 +579,7 @@ fn evaluate_fixed(
     let temperature = config.temperature.clamp(0.3, 3.0);
     let maia = fit(&all, StyleWeights::NEUTRAL, 1.0);
     let styled_fit = fit(&own_samples, weights, temperature);
+    let strips = strips(&own_samples, weights, temperature);
     PlayerStyleMeasurement {
         train_positions: 0,
         test_positions: all.len() as u32,
@@ -524,6 +600,7 @@ fn evaluate_fixed(
                 ),
             })
             .collect(),
+        strips,
         improves: !all.is_empty() && styled_fit.log_likelihood > maia.log_likelihood + MIN_GAIN,
         maia,
         styled: styled_fit,
@@ -590,9 +667,9 @@ pub async fn measure_player_style(
             }
         }
         let mut positions = Vec::new();
-        for game in &request.games {
+        for (index, game) in request.games.iter().enumerate() {
             if let Some(bytes) = moves_by_game.get(&(game.file.clone(), game.id)) {
-                positions.extend(positions_of_game(bytes, game));
+                positions.extend(positions_of_game(bytes, game, index as u32));
             }
         }
         // Keep the test share while capping the total.
@@ -619,6 +696,21 @@ pub async fn measure_player_style(
     let mut maia = BaseEngine::spawn(program, &args).await?;
     maia.init_uci().await?;
     maia.set_option_if_supported("MultiPV", "1").await?;
+    let mut caller_options: Vec<String> = Vec::new();
+    if let Some(rhythm) = request
+        .time_control
+        .as_deref()
+        .filter(|rhythm| ["bullet", "blitz", "rapid", "classical"].contains(rhythm))
+    {
+        maia.set_option_if_supported("TimeControl", rhythm).await?;
+        caller_options.push("TimeControl".into());
+    }
+    prepare_policy_output(
+        &mut maia,
+        std::path::Path::new(&request.maia_path),
+        &caller_options,
+    )
+    .await?;
 
     let ratings = ratings_to_measure(&request);
     let total = positions.len() * ratings.len();
@@ -660,6 +752,7 @@ pub async fn measure_player_style(
                         &policy,
                         &position.played,
                         position.test,
+                        position.game,
                     ) {
                         samples.push(sample);
                     }
@@ -697,7 +790,12 @@ pub async fn measure_player_style(
 
     let measurement = match request.fixed {
         Some(config) => evaluate_fixed(&by_elo, config, cancelled),
-        None => summarize(&by_elo, request.fit_temperature, cancelled),
+        None => summarize(
+            &by_elo,
+            request.fit_temperature,
+            request.fit_style.unwrap_or(true),
+            cancelled,
+        ),
     };
     info!(
         "player style: {} positions x {} ratings in {} ms, elo {}, weights {:+.2}/{:+.2}, \
@@ -743,6 +841,7 @@ mod tests {
             played,
             phase: 1.0,
             test,
+            game: 0,
         }
     }
 
@@ -752,7 +851,7 @@ mod tests {
         let samples: Vec<Sample> = (0..200)
             .map(|index| sample(if index % 5 == 0 { 0 } else { 1 }, index % 4 == 0))
             .collect();
-        let measurement = summarize(&at(1500, samples), false, false);
+        let measurement = summarize(&at(1500, samples), false, true, false);
         assert!(measurement.weights_aggression > 0.0);
         assert!(measurement.aggression.delta > 0.0);
         assert!(measurement.improves);
@@ -765,7 +864,7 @@ mod tests {
         let samples: Vec<Sample> = (0..300)
             .map(|index| sample(index % 3, index % 4 == 0))
             .collect();
-        let measurement = summarize(&at(1500, samples), false, false);
+        let measurement = summarize(&at(1500, samples), false, true, false);
         assert!(!measurement.improves);
         assert!(measurement.aggression.delta.abs() < 2.0 * measurement.aggression.std_error + 0.05);
     }
@@ -783,6 +882,7 @@ mod tests {
             played,
             phase: 1.0,
             test,
+            game: 0,
         }
     }
 
@@ -790,7 +890,7 @@ mod tests {
     fn a_predictable_player_gets_a_low_temperature() {
         // Always Maia's first choice: sharpening the policy predicts them better.
         let samples: Vec<Sample> = (0..200).map(|index| peaked(0, index % 4 == 0)).collect();
-        let measurement = summarize(&at(1500, samples), true, false);
+        let measurement = summarize(&at(1500, samples), true, true, false);
         assert!(measurement.temperature < 1.0);
         assert!(measurement.improves);
         assert!(measurement.styled.log_likelihood > measurement.maia.log_likelihood);
@@ -819,7 +919,7 @@ mod tests {
                 samples: high,
             },
         ];
-        let measurement = summarize(&by_elo, false, false);
+        let measurement = summarize(&by_elo, false, true, false);
         assert_eq!(measurement.elo, 1700);
         assert!(measurement.improves);
         assert_eq!(measurement.elo_fits.len(), 2);
@@ -854,6 +954,37 @@ mod tests {
     }
 
     #[test]
+    fn without_the_style_only_the_rating_is_fitted() {
+        // The same aggressive player as above: with the style off, the weights stay at 0.
+        let samples: Vec<Sample> = (0..200)
+            .map(|index| sample(if index % 3 == 0 { 0 } else { 1 }, index % 4 == 0))
+            .collect();
+        let measurement = summarize(&at(1500, samples), false, false, false);
+        assert_eq!(measurement.weights_aggression, 0.0);
+        assert_eq!(measurement.weights_simplification, 0.0);
+        assert!(!measurement.improves);
+    }
+
+    #[test]
+    fn the_strip_gives_the_rank_of_each_move_game_by_game() {
+        let mut first = sample(0, true);
+        first.probabilities = vec![0.5, 0.3, 0.15, 0.05];
+        let mut second = sample(3, true);
+        second.probabilities = vec![0.5, 0.3, 0.15, 0.05];
+        let mut third = sample(1, true);
+        third.probabilities = vec![0.5, 0.3, 0.15, 0.05];
+        third.game = 7;
+        let samples = [&first, &second, &third];
+        let result = strips(&samples, StyleWeights::NEUTRAL, 1.0);
+        assert_eq!(result.len(), 2);
+        assert_eq!((result[0].game, result[0].ranks.as_str()), (0, "1x"));
+        assert_eq!((result[1].game, result[1].ranks.as_str()), (7, "2"));
+        let fitted = fit(&samples, StyleWeights::NEUTRAL, 1.0);
+        assert!((fitted.top - 1.0 / 3.0).abs() < 1e-6);
+        assert!((fitted.top3 - 2.0 / 3.0).abs() < 1e-6);
+    }
+
+    #[test]
     fn the_baseline_rating_is_measured_first_and_once() {
         let request = PlayerStyleRequest {
             id: String::new(),
@@ -864,6 +995,8 @@ mod tests {
             max_positions: 10,
             extra_elos: vec![1300, 1500, 1700],
             fit_temperature: false,
+            fit_style: None,
+            time_control: None,
             fixed: None,
         };
         assert_eq!(ratings_to_measure(&request), vec![1500, 1300, 1700]);
@@ -905,7 +1038,7 @@ mod tests {
             opponent_elo: Some(1500),
             test: false,
         };
-        let positions = positions_of_game(&bytes, &game);
+        let positions = positions_of_game(&bytes, &game, 0);
         assert_eq!(positions.len(), PER_GAME);
         // Black to move: an odd number of moves before, inside the window.
         assert!(positions

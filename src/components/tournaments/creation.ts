@@ -51,7 +51,7 @@ export function twinEntrant(
     return {
         id: twinParticipantId(twin.id),
         name: twin.name,
-        rating: Math.round(profile?.play.elo ?? 1500),
+        rating: Math.round(profile?.rating ?? profile?.play.elo ?? 1500),
         kind: "twin",
     };
 }

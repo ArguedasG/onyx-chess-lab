@@ -67,6 +67,8 @@ export const ratingEventSchema = z.object({
     rhythm: z.enum(["blitz", "rapid", "classical"]),
     profileId: z.string(),
     botRating: z.number(),
+    /** The human model that played the bot (`botModel.ts`); missing before DSC bots (Maia 3). */
+    model: z.string().optional(),
     score: z.number(),
     before: z.number(),
     after: z.number(),
@@ -182,6 +184,7 @@ export function applyRatedGame(
         profileId: string;
         botRating: number;
         score: number;
+        model?: string;
     },
 ): { state: BotRatingsState; event: RatingEvent | null } {
     if (state.events.some((event) => event.gameId === game.gameId)) {

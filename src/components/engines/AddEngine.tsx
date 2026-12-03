@@ -1,15 +1,4 @@
-import {
-  Box,
-  Button,
-  Center,
-  Group,
-  Loader,
-  Paper,
-  ScrollArea,
-  SimpleGrid,
-  Tabs,
-  Text,
-} from "@mantine/core";
+import { Box, Button, Center, Group, Loader, Paper, SimpleGrid, Tabs, Text } from "@mantine/core";
 import { Modal } from "@/components/common/Modal";
 import { useForm } from "@mantine/form";
 import { notifications } from "@mantine/notifications";
@@ -100,23 +89,23 @@ function AddEngine({
               <Loader />
             </Center>
           )}
-          <ScrollArea.Autosize mah={720} offsetScrollbars>
-            <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="sm">
-              {supportsManagedMaia(os) && <ManagedMaiaCard opened={opened} />}
-              {defaultEngines?.map((engine, i) => (
-                <EngineCard
-                  engine={engine}
-                  engineId={i}
-                  key={i}
-                  initInstalled={engines.some((e) => e.name === engine.name)}
-                />
-              ))}
-              {error && <CatalogErrorAlert message={t("Engines.Add.ErrorFetch")} onRetry={retry} />}
-            </SimpleGrid>
-          </ScrollArea.Autosize>
+          {/* Two per row: the Maia card (with its optional models) is much taller than the rest.
+              The dialog itself scrolls, so the grid has no scroll area of its own. */}
+          <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+            {supportsManagedMaia(os) && <ManagedMaiaCard opened={opened} />}
+            {defaultEngines?.map((engine, i) => (
+              <EngineCard
+                engine={engine}
+                engineId={i}
+                key={i}
+                initInstalled={engines.some((e) => e.name === engine.name)}
+              />
+            ))}
+            {error && <CatalogErrorAlert message={t("Engines.Add.ErrorFetch")} onRetry={retry} />}
+          </SimpleGrid>
         </Tabs.Panel>
         <Tabs.Panel value="cloud" pt="xs">
-          <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="sm">
+          <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
             <CloudCard
               engine={{
                 id: crypto.randomUUID(),

@@ -257,6 +257,7 @@ async fn play_game(maia: &mut BaseEngine, stockfish: &mut BaseEngine, job: &Job)
             maia,
             verified_side.then_some(&mut *stockfish),
             &config,
+            &strength_plan(config.elo),
             &position,
             START_FEN,
             &moves,

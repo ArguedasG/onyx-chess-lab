@@ -120,7 +120,7 @@ const TORCH_COMPAT_NAME: &str = "onyx_torch_compat";
 
 /// The systems where Onyx installs Maia 3 by itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ManagedPlatform {
+pub(crate) enum ManagedPlatform {
     WindowsX64,
     MacosArm64,
     MacosX64,
@@ -128,7 +128,7 @@ enum ManagedPlatform {
 }
 
 impl ManagedPlatform {
-    fn current() -> Option<Self> {
+    pub(crate) fn current() -> Option<Self> {
         Self::from_target(std::env::consts::OS, std::env::consts::ARCH)
     }
 
@@ -142,12 +142,12 @@ impl ManagedPlatform {
         }
     }
 
-    fn is_windows(self) -> bool {
+    pub(crate) fn is_windows(self) -> bool {
         self == Self::WindowsX64
     }
 
     /// The uv release asset and the SHA-256 published next to it.
-    fn uv_asset(self) -> (&'static str, &'static str) {
+    pub(crate) fn uv_asset(self) -> (&'static str, &'static str) {
         match self {
             Self::WindowsX64 => (
                 "uv-x86_64-pc-windows-msvc.zip",
@@ -168,12 +168,12 @@ impl ManagedPlatform {
         }
     }
 
-    fn uv_url(self) -> String {
+    pub(crate) fn uv_url(self) -> String {
         format!("{UV_RELEASE_URL}/{}", self.uv_asset().0)
     }
 
     /// Where the downloaded archive is kept until the installation finishes.
-    fn uv_archive_name(self) -> &'static str {
+    pub(crate) fn uv_archive_name(self) -> &'static str {
         if self.is_windows() {
             "uv.zip"
         } else {
@@ -183,14 +183,14 @@ impl ManagedPlatform {
 
     /// The Windows zip has `uv.exe` at its top level; the tarballs keep `uv` inside a folder
     /// named after the asset.
-    fn uv_in(self, tools_dir: &Path) -> PathBuf {
+    pub(crate) fn uv_in(self, tools_dir: &Path) -> PathBuf {
         match self.uv_asset().0.strip_suffix(".tar.gz") {
             Some(folder) => tools_dir.join(folder).join("uv"),
             None => tools_dir.join("uv.exe"),
         }
     }
 
-    fn requirements(self) -> String {
+    pub(crate) fn requirements(self) -> String {
         let torch = match self {
             Self::WindowsX64 | Self::MacosArm64 => TORCH_PYPI,
             Self::LinuxX64 => TORCH_LINUX_CPU,
@@ -205,7 +205,7 @@ impl ManagedPlatform {
 }
 
 /// A program inside the virtual environment: `Scripts\name.exe` on Windows, `bin/name` elsewhere.
-fn venv_executable(venv: &Path, name: &str, windows: bool) -> PathBuf {
+pub(crate) fn venv_executable(venv: &Path, name: &str, windows: bool) -> PathBuf {
     if windows {
         venv.join("Scripts").join(format!("{name}.exe"))
     } else {
@@ -226,7 +226,10 @@ fn unix_site_packages(venv: &Path) -> PathBuf {
 }
 
 /// Writes the `RMSNorm` back-port and the `.pth` line that loads it where the platform needs it.
-async fn install_torch_compat(venv: &Path, platform: ManagedPlatform) -> Result<(), Error> {
+pub(crate) async fn install_torch_compat(
+    venv: &Path,
+    platform: ManagedPlatform,
+) -> Result<(), Error> {
     if !platform.needs_torch_compat() {
         return Ok(());
     }
@@ -275,7 +278,7 @@ fn check_system_requirements(platform: ManagedPlatform) -> Result<(), Error> {
 }
 
 #[cfg(unix)]
-fn make_executable(path: &Path) -> Result<(), Error> {
+pub(crate) fn make_executable(path: &Path) -> Result<(), Error> {
     use std::os::unix::fs::PermissionsExt;
     let mut permissions = std::fs::metadata(path)?.permissions();
     permissions.set_mode(permissions.mode() | 0o755);
@@ -284,7 +287,7 @@ fn make_executable(path: &Path) -> Result<(), Error> {
 }
 
 #[cfg(not(unix))]
-fn make_executable(_path: &Path) -> Result<(), Error> {
+pub(crate) fn make_executable(_path: &Path) -> Result<(), Error> {
     Ok(())
 }
 
@@ -319,7 +322,7 @@ pub struct ManagedMaiaStatus {
     pub installation: Option<ManagedMaiaInstallation>,
 }
 
-fn managed_maia_root(engines_dir: &Path) -> Result<PathBuf, Error> {
+pub(crate) fn managed_maia_root(engines_dir: &Path) -> Result<PathBuf, Error> {
     if engines_dir.as_os_str().is_empty() {
         return Err(Error::ManagedEngine(
             "The engines directory cannot be empty".to_string(),
@@ -328,7 +331,7 @@ fn managed_maia_root(engines_dir: &Path) -> Result<PathBuf, Error> {
     Ok(engines_dir.join("managed").join("maia3"))
 }
 
-fn assert_managed_maia_target(path: &Path) -> Result<(), Error> {
+pub(crate) fn assert_managed_maia_target(path: &Path) -> Result<(), Error> {
     let is_maia = path.file_name().and_then(|name| name.to_str()) == Some("maia3");
     let is_managed = path
         .parent()
@@ -527,7 +530,8 @@ pub async fn install_managed_maia(
     }
 }
 
-fn ensure_free_space(path: &Path, required_mb: u32) -> Result<(), Error> {
+/// Free space, in MB, on the drive that holds `path` (or would hold it, if it does not exist yet).
+pub(crate) fn available_space_mb(path: &Path) -> Result<u64, Error> {
     let existing_path = path
         .ancestors()
         .find(|candidate| candidate.exists())
@@ -551,14 +555,35 @@ fn ensure_free_space(path: &Path, required_mb: u32) -> Result<(), Error> {
                 path.display()
             ))
         })?;
-    let required_bytes = u64::from(required_mb) * 1024 * 1024;
-    if disk.available_space() < required_bytes {
+    Ok(disk.available_space() / 1024 / 1024)
+}
+
+pub(crate) fn ensure_free_space(path: &Path, required_mb: u32) -> Result<(), Error> {
+    let available_mb = available_space_mb(path)?;
+    if available_mb < u64::from(required_mb) {
         return Err(Error::ManagedEngine(format!(
-            "Maia requires approximately {required_mb} MB free during installation, but only {} MB are available",
-            disk.available_space() / 1024 / 1024
+            "Maia requires approximately {required_mb} MB free during installation, but only {available_mb} MB are available"
         )));
     }
     Ok(())
+}
+
+/// Free space, in MB, where Maia and its optional models are installed; `None` when the system
+/// does not say (the setup then recommends the smaller installation).
+#[tauri::command]
+#[specta::specta]
+pub async fn get_managed_maia_free_space(engines_dir: PathBuf) -> Result<Option<u32>, Error> {
+    let Ok(root) = managed_maia_root(&engines_dir) else {
+        return Ok(None);
+    };
+    Ok(tokio::task::spawn_blocking(move || {
+        available_space_mb(&root)
+            .ok()
+            .map(|mb| u32::try_from(mb).unwrap_or(u32::MAX))
+    })
+    .await
+    .ok()
+    .flatten())
 }
 
 async fn install_managed_maia_inner(
@@ -742,7 +767,7 @@ async fn finalize_managed_maia(
     Ok(installation)
 }
 
-async fn remove_file_if_present(path: &Path) {
+pub(crate) async fn remove_file_if_present(path: &Path) {
     if let Err(error) = tokio::fs::remove_file(path).await {
         if error.kind() != std::io::ErrorKind::NotFound {
             warn!("Could not remove {}: {error}", path.display());
@@ -750,7 +775,7 @@ async fn remove_file_if_present(path: &Path) {
     }
 }
 
-async fn quarantine_for_cleanup(path: &Path) -> Result<(), Error> {
+pub(crate) async fn quarantine_for_cleanup(path: &Path) -> Result<(), Error> {
     let parent = path.parent().ok_or_else(|| {
         Error::ManagedEngine(format!("Could not isolate {} for cleanup", path.display()))
     })?;
@@ -808,7 +833,7 @@ fn spawn_cleanup(paths: Vec<PathBuf>) {
     });
 }
 
-async fn download_checked(
+pub(crate) async fn download_checked(
     url: &str,
     expected_sha256: &str,
     destination: &Path,
@@ -860,8 +885,18 @@ async fn download_checked(
 }
 
 async fn verify_model_checkpoint(model_cache: &Path) -> Result<(), Error> {
-    let checkpoint = find_file_named(model_cache, "maia3-5m.pt")?.ok_or_else(|| {
-        Error::ManagedEngine("The Maia3-5M checkpoint was not found after download".to_string())
+    verify_file_checksum(model_cache, "maia3-5m.pt", MAIA_MODEL_SHA256, "Maia3-5M").await
+}
+
+/// Finds `filename` under `root` and checks its SHA-256 against the pinned one.
+pub(crate) async fn verify_file_checksum(
+    root: &Path,
+    filename: &str,
+    expected_sha256: &str,
+    label: &str,
+) -> Result<(), Error> {
+    let checkpoint = find_file_named(root, filename)?.ok_or_else(|| {
+        Error::ManagedEngine(format!("The {label} weights were not found after download"))
     })?;
     let mut input = tokio::fs::File::open(&checkpoint).await?;
     let mut hasher = Sha256::new();
@@ -874,15 +909,15 @@ async fn verify_model_checkpoint(model_cache: &Path) -> Result<(), Error> {
         hasher.update(&buffer[..read]);
     }
     let actual = format!("{:x}", hasher.finalize());
-    if actual != MAIA_MODEL_SHA256 {
+    if actual != expected_sha256 {
         return Err(Error::ManagedEngine(format!(
-            "Checksum mismatch for Maia3-5M: expected {MAIA_MODEL_SHA256}, got {actual}"
+            "Checksum mismatch for {label}: expected {expected_sha256}, got {actual}"
         )));
     }
     Ok(())
 }
 
-fn find_file_named(root: &Path, filename: &str) -> Result<Option<PathBuf>, Error> {
+pub(crate) fn find_file_named(root: &Path, filename: &str) -> Result<Option<PathBuf>, Error> {
     let mut pending = vec![root.to_path_buf()];
     while let Some(directory) = pending.pop() {
         for entry in std::fs::read_dir(directory)? {
@@ -898,7 +933,7 @@ fn find_file_named(root: &Path, filename: &str) -> Result<Option<PathBuf>, Error
     Ok(None)
 }
 
-async fn run_command(
+pub(crate) async fn run_command(
     program: &Path,
     args: &[std::ffi::OsString],
     envs: &[(&str, &std::ffi::OsStr)],
@@ -951,12 +986,22 @@ async fn validate_uci(
     current_dir: &Path,
     cancel: &AtomicBool,
 ) -> Result<(), Error> {
+    validate_engine_uci(&installation.path, &installation.args, current_dir, cancel).await
+}
+
+/// Starts an installed engine and checks that it completes the UCI handshake.
+pub(crate) async fn validate_engine_uci(
+    path: &str,
+    args: &[String],
+    current_dir: &Path,
+    cancel: &AtomicBool,
+) -> Result<(), Error> {
     ensure_not_cancelled(cancel)?;
     // Engine configurations may contain runtime placeholders. Resolve them here exactly as the
     // normal engine launcher does; passing `{{randomSeed}}` literally makes Maia's CLI exit before
     // it can answer `uci`.
-    let (validation_args, _) = resolve_launch_args(&installation.args, Some(1));
-    let mut command = Command::new(&installation.path);
+    let (validation_args, _) = resolve_launch_args(args, Some(1));
+    let mut command = Command::new(path);
     command
         .args(&validation_args)
         .current_dir(current_dir)
@@ -1007,7 +1052,7 @@ async fn wait_for_cancel(cancel: &AtomicBool) {
     }
 }
 
-fn ensure_not_cancelled(cancel: &AtomicBool) -> Result<(), Error> {
+pub(crate) fn ensure_not_cancelled(cancel: &AtomicBool) -> Result<(), Error> {
     if cancel.load(Ordering::Relaxed) {
         return Err(Error::ManagedEngine(
             "The Maia installation was cancelled".to_string(),

@@ -1,11 +1,18 @@
 import { join, resolve } from "@tauri-apps/api/path";
 import type { Platform } from "@tauri-apps/plugin-os";
-import { commands, type ManagedMaiaInstallation } from "@/bindings";
+import { commands, type ManagedAddon, type ManagedMaiaInstallation } from "@/bindings";
 import { loadEngineCatalog } from "./catalog";
 import { getEnginesDir } from "./directories";
 import { type Engine, type LocalEngine, requiredEngineSettings } from "./engines";
 import { isMaiaEngine } from "./humanBots";
-import { isManagedMaia, MANAGED_MAIA_PROGRESS_ID, managedMaiaToLocalEngine } from "./managedMaia";
+import {
+    isManagedAddon,
+    isManagedMaia,
+    MANAGED_MAIA_PROGRESS_ID,
+    managedAddonProgressId,
+    managedAddonToLocalEngine,
+    managedMaiaToLocalEngine,
+} from "./managedMaia";
 import { unwrap } from "./unwrap";
 
 /** A catalog entry; `extractTo` is the folder its archive is unpacked into, if not the root. */
@@ -99,6 +106,43 @@ export async function installManagedMaiaEngine(
 /** Replaces any registered managed Maia entries with `engine` (collapsing duplicates). */
 export function withManagedMaia(engines: Engine[], engine: LocalEngine): Engine[] {
     return [...engines.filter((e) => !(e.type === "local" && isManagedMaia(e))), engine];
+}
+
+/**
+ * Installs an optional model of the managed Maia (or only registers it again if it is already on
+ * disk and verified) and returns its engine entry.
+ */
+export async function installManagedAddonEngine(
+    addon: ManagedAddon,
+    existingId?: string,
+): Promise<LocalEngine> {
+    const result = await commands.installManagedAddon(
+        managedAddonProgressId(addon),
+        await getEnginesDir(),
+        addon,
+    );
+    if (result.status !== "ok") throw new Error(result.error);
+    return registerManagedAddon(result.data, existingId);
+}
+
+/** The engine entry of an installed optional model, with the options its engine reports. */
+export async function registerManagedAddon(
+    installation: Parameters<typeof managedAddonToLocalEngine>[0],
+    existingId?: string,
+): Promise<LocalEngine> {
+    const config = unwrap(await commands.getEngineConfig(installation.path, installation.args));
+    return managedAddonToLocalEngine(installation, config.options, existingId);
+}
+
+/** Replaces any registered entry of the same optional model with `engine`. */
+export function withManagedAddon(engines: Engine[], engine: LocalEngine): Engine[] {
+    const kind = engine.managed?.kind;
+    return [
+        ...engines.filter(
+            (e) => !(e.type === "local" && isManagedAddon(e) && e.managed?.kind === kind),
+        ),
+        engine,
+    ];
 }
 
 /** The local Stockfish (or other reference engine) the bots and analysis use, if installed. */

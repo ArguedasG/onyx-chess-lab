@@ -100,7 +100,9 @@ export async function rateRepertoirePositions(
         .map((position, index) => {
             const view = views[index];
             const found =
-                view && sampled[index]?.length ? difficulty(view, sampled[index], "maia") : null;
+                view && sampled[index]?.length
+                    ? difficulty(view, sampled[index], deps.maia.basis)
+                    : null;
             const good = view ? new Set(goodMoves(view)) : null;
             const losses = view
                 ? position.prepared

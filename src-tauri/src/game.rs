@@ -28,8 +28,8 @@ use tokio::{
 use vampirc_uci::uci::ScoreValue;
 
 use crate::{
-    bot_candidates::policy_launch,
-    bot_strength::strength_plan,
+    bot_candidates::{is_dsc_engine, policy_launch, prepare_policy_output},
+    bot_strength::{bot_strength_plan, StrengthPlan},
     bot_style::{choose_bot_move, BotPlayConfig},
     engine::{
         parse_fen_to_position, BaseEngine, EngineKillHandle, EngineLaunchMetadata, EngineLog,
@@ -345,6 +345,8 @@ struct ClockState {
 /// a style, a verifier.
 struct BotEngine {
     config: BotPlayConfig,
+    /// How strong it plays: Maia's rating and filter, or DSC's calibrated rating with no filter.
+    plan: StrengthPlan,
     verifier: Option<Arc<Mutex<BaseEngine>>>,
     verifier_kill: Option<EngineKillHandle>,
 }
@@ -1256,10 +1258,16 @@ async fn spawn_player_engine(
         )
         .await?;
     engine.set_option_if_supported("MultiPV", "1").await?;
-    if let (Some(config), true) = (bot_play, styled) {
-        // Above Maia's range, or with the strength filter, Maia is asked for less (I-48).
+    if styled {
+        let names: Vec<String> = options.iter().map(|opt| opt.name.clone()).collect();
+        prepare_policy_output(&mut engine, Path::new(path), &names).await?;
+    }
+    let dsc = is_dsc_engine(Path::new(path));
+    if let (Some(config), true, false) = (bot_play, styled, dsc) {
+        // Above Maia's range, or with the strength filter, Maia is asked for less (I-48). DSC
+        // keeps the calibrated rating of its options (`botModel.ts`).
         engine
-            .set_option_if_supported("SelfElo", strength_plan(config.elo).maia_elo)
+            .set_option_if_supported("SelfElo", bot_strength_plan(config.elo, false).maia_elo)
             .await?;
     }
     engine.new_game().await?;
@@ -1281,6 +1289,7 @@ async fn spawn_player_engine(
             };
             Some(BotEngine {
                 config: config.clone(),
+                plan: bot_strength_plan(config.elo, dsc),
                 verifier_kill: verifier.as_ref().map(BaseEngine::kill_handle),
                 verifier: verifier.map(|verifier| Arc::new(Mutex::new(verifier))),
             })
@@ -2289,6 +2298,7 @@ async fn request_engine_move(
         .map(|bot| {
             (
                 bot.config.clone(),
+                bot.plan,
                 bot.verifier.clone(),
                 ctrl.position.clone(),
             )
@@ -2333,7 +2343,7 @@ async fn request_engine_move(
         let mut engine = engine_arc.lock().await;
         engine.set_position(&initial_fen, &moves).await?;
         match bot {
-            Some((config, verifier, position)) => {
+            Some((config, plan, verifier, position)) => {
                 let mut verifier = match &verifier {
                     Some(verifier) => Some(verifier.lock().await),
                     None => None,
@@ -2342,6 +2352,7 @@ async fn request_engine_move(
                     &mut engine,
                     verifier.as_deref_mut(),
                     &config,
+                    &plan,
                     &position,
                     &initial_fen,
                     &moves,

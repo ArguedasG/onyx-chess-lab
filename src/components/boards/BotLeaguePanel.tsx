@@ -50,11 +50,13 @@ import {
   buildHumanBotOpeningRepertoire,
   HUMAN_BOT_CATALOG_VERSION,
   HUMAN_BOT_PROFILES,
+  isDscEngine,
   isMaiaEngine,
 } from "@/utils/humanBots";
 import { createTab } from "@/utils/tabs";
 import { unwrap } from "@/utils/unwrap";
 import { EnginesSelect } from "./EnginesSelect";
+import { maiaEnginesByPreference } from "@/utils/maiaChoice";
 
 const DEFAULT_PROFILE_IDS = ["luna", "nico", "vera", "gabriel", "irene", "leo"];
 
@@ -144,14 +146,7 @@ export default function BotLeaguePanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const maiaEngines = useMemo(
-    () =>
-      (engines ?? []).filter(
-        (candidate): candidate is LocalEngine =>
-          candidate.type === "local" && isMaiaEngine(candidate),
-      ),
-    [engines],
-  );
+  const maiaEngines = useMemo(() => maiaEnginesByPreference(engines), [engines]);
 
   const selectedProfiles = useMemo(
     () => HUMAN_BOT_PROFILES.filter((profile) => selectedIds.includes(profile.id)),
@@ -193,7 +188,14 @@ export default function BotLeaguePanel({
 
   const buildPlayer = useCallback(
     (profile: (typeof HUMAN_BOT_PROFILES)[number], opponentElo: number): PlayerConfig => {
-      const settings = buildHumanBotEngineSettings(profile, opponentElo, engine?.settings ?? []);
+      // A DSC engine plays at the rating calibrated for each level; the league's results keep the
+      // engine, so ratings of different models are not mixed.
+      const settings = buildHumanBotEngineSettings(
+        profile,
+        opponentElo,
+        engine?.settings ?? [],
+        engine && isDscEngine(engine) ? "dsc-79m" : "maia3",
+      );
       const options: EngineOption[] = settings.map((setting) => ({
         name: setting.name,
         value: setting.value == null ? "" : String(setting.value),

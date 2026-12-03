@@ -10,6 +10,8 @@ import {
 
 export type HumanBotMeasurementPlayer = {
     profile: HumanBotProfile;
+    /** The human model that played the bot (`botModel.ts`); Maia 3 when missing. */
+    modelId?: string;
     modelVersion?: string | null;
     humanTimingEnabled: boolean;
     timeControl?: {
@@ -104,7 +106,7 @@ function measurePlayer(
         repertoireId: player.profile.repertoireId,
         repertoireVersion: player.profile.repertoire.version,
         repertoireMode: player.profile.repertoire.mode,
-        modelId: HUMAN_BOT_MODEL_ID,
+        modelId: player.modelId ?? HUMAN_BOT_MODEL_ID,
         modelVersion: player.modelVersion ?? null,
         styleEvidence: player.profile.styleEvidence,
         aggression: player.profile.decisionStyle?.aggression ?? null,

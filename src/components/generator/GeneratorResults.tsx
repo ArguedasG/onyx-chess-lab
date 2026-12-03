@@ -38,9 +38,11 @@ export function DifficultyBadge({ value, elo }: { value: Difficulty; elo: number
           basis:
             value.basis === "games"
               ? t("Generator.Difficulty.FromGames", "from {{count}} games", { count: value.sample })
-              : t("Generator.Difficulty.FromMaia", "Maia, {{count}} samples", {
-                  count: value.sample,
-                }),
+              : value.basis === "maiaPolicy"
+                ? t("Generator.Difficulty.FromMaiaPolicy", "Maia's probabilities")
+                : t("Generator.Difficulty.FromMaia", "Maia, {{count}} samples", {
+                    count: value.sample,
+                  }),
           moves: value.goodMoves.length,
         },
       )}

@@ -35,6 +35,7 @@ import type { GuidedLevel } from "@/utils/guidedPlay";
 import { type Engine, type EngineSettings, engineSchema } from "@/utils/engines";
 import type { HumanBotGameMeasurement } from "@/utils/humanBotMeasurements";
 import type { PlayerBooks } from "@/utils/preparation/book";
+import type { BotModelChoice } from "@/utils/botModel";
 import { isMaiaEngine } from "@/utils/humanBots";
 import {
     EMPTY_HUMAN_BOT_HISTORY,
@@ -214,6 +215,14 @@ export const enginesAtom = unwrap(
 // Settings
 
 export const tableViewAtom = atomWithStorage<boolean>("table-view", false);
+
+/** The human model of the catalog bots: "auto" (Onyx decides) or one fixed in Engines. */
+export const botModelChoiceAtom = atomWithStorage<BotModelChoice>("bot-human-model", "auto");
+/** The user closed the hint that the bots are more realistic with the Complete installation. */
+export const botCompleteHintDismissedAtom = atomWithStorage<boolean>(
+    "bot-complete-hint-dismissed",
+    false,
+);
 
 export const fontSizeAtom = atomWithStorage(
     "font-size",

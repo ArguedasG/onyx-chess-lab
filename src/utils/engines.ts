@@ -54,7 +54,8 @@ const localEngineSchema = z.object({
     managed: z
         .object({
             provider: z.literal("onyx"),
-            kind: z.literal("maia3"),
+            /** The managed Maia 3 5M, or an optional model added to its environment. */
+            kind: z.enum(["maia3", "maia3-79m", "dsc-79m"]),
             version: z.string(),
         })
         .nullish(),

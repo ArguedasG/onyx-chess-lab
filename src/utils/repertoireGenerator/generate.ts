@@ -77,7 +77,7 @@ async function difficulties(
             );
         }
         const sampled = maiaFrequencies[needMaia.indexOf(fen)];
-        return sampled?.length ? difficulty(view, sampled, "maia") : null;
+        return sampled?.length && deps.maia ? difficulty(view, sampled, deps.maia.basis) : null;
     });
 }
 

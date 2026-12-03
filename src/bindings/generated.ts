@@ -70,6 +70,21 @@ async sampleEngineMoves(id: string, engine: string, engineArgs: string[], fens: 
 }
 },
 /**
+ * The engine's whole move distribution for each position, one query per position, for engines
+ * that report it: Maia 3 through Onyx's policy wrapper (`bot_candidates::policy_launch`). Sixteen
+ * samples cost sixteen queries and only estimate it. `None` when the engine cannot report it (not
+ * a Maia 3 launcher with its Python next to it): the caller samples instead. Shares the sessions
+ * of `sample_engine_moves`, so the process stays alive between requests of the same `id`.
+ */
+async engineMovePolicy(id: string, engine: string, engineArgs: string[], fens: string[], uciOptions: EngineOption[]) : Promise<Result<PolicyMove[][] | null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("engine_move_policy", { id, engine, engineArgs, fens, uciOptions }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Ends the sampler process of a session.
  */
 async closeEngineSampler(id: string) : Promise<Result<null, string>> {
@@ -938,6 +953,18 @@ async getManagedMaiaStatus(enginesDir: string) : Promise<Result<ManagedMaiaStatu
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Free space, in MB, where Maia and its optional models are installed; `None` when the system
+ * does not say (the setup then recommends the smaller installation).
+ */
+async getManagedMaiaFreeSpace(enginesDir: string) : Promise<Result<number | null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_managed_maia_free_space", { enginesDir }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async installManagedMaia(id: string, enginesDir: string, repair: boolean) : Promise<Result<ManagedMaiaInstallation, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("install_managed_maia", { id, enginesDir, repair }) };
@@ -952,6 +979,33 @@ async cancelManagedMaiaInstall(id: string) : Promise<boolean> {
 async uninstallManagedMaia(enginesDir: string) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("uninstall_managed_maia", { enginesDir }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async getManagedAddonsStatus(enginesDir: string) : Promise<Result<ManagedAddonStatus[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_managed_addons_status", { enginesDir }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async installManagedAddon(id: string, enginesDir: string, addon: ManagedAddon) : Promise<Result<ManagedAddonInstallation, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("install_managed_addon", { id, enginesDir, addon }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Removes an add-on's weights and manifest. Its small Python package stays in the environment.
+ */
+async removeManagedAddon(enginesDir: string, addon: ManagedAddon) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("remove_managed_addon", { enginesDir, addon }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -1477,6 +1531,15 @@ export type GameResult = { type: "whiteWins"; reason: GameEndReason } | { type: 
 export type GameSort = "id" | "date" | "whiteElo" | "blackElo" | "ply_count"
 export type GameState = { gameId: string; status: GameStatus; initialFen: string; moves: GameMove[]; currentFen: string; ply: number; turn: string; whiteTime: bigint | null; blackTime: bigint | null; whitePlayer: string; blackPlayer: string }
 export type GameStatus = "playing" | { finished: { result: GameResult } }
+/**
+ * The moves of one checked game, in order: `1`, `2` or `3` for the rank the result gave the
+ * move played, `x` for a lower one.
+ */
+export type GameStrip = { 
+/**
+ * Index of the game in the request.
+ */
+game: number; ranks: string }
 export type GoMode = { t: "PlayersTime"; c: PlayersTime } | { t: "Depth"; c: number } | { t: "Time"; c: number } | { t: "Nodes"; c: number } | { t: "Infinite" } | 
 /**
  * Target depth with a time cap: easy positions finish early, hard ones stop at `time` ms.
@@ -1501,6 +1564,17 @@ localStoragePending: boolean;
  * The moved directory was shared with En Croissant and the user has not been told yet.
  */
 enCroissantNoticePending: boolean }
+export type ManagedAddon = "maia3-79m" | "dsc-79m"
+export type ManagedAddonInstallation = { addon: ManagedAddon; name: string; version: string; path: string; args: string[]; elo: number; installedSizeMb: number; sourceUrl: string; sourceRevision: string; modelUrl: string; modelRevision: string; modelSha256: string; 
+/**
+ * License of the code, and of the weights when it differs.
+ */
+license: string; weightsLicense: string; 
+/**
+ * Credit the weights' license asks for (empty when none).
+ */
+attribution: string }
+export type ManagedAddonStatus = { addon: ManagedAddon; installed: boolean; installation: ManagedAddonInstallation }
 export type ManagedMaiaInstallation = { name: string; version: string; path: string; args: string[]; elo: number; installedSizeMb: number; requiredFreeSpaceMb: number; sourceUrl: string; sourceRevision: string; modelUrl: string; modelRevision: string; modelSha256: string; license: string; pythonVersion: string; uvVersion: string }
 export type ManagedMaiaStatus = { installed: boolean; needsRepair: boolean; 
 /**
@@ -1777,6 +1851,10 @@ maia: StyleFit; styled: StyleFit;
  */
 eloFits: EloFit[]; 
 /**
+ * The result, game by game, on the positions that check it.
+ */
+strips: GameStrip[]; 
+/**
  * The result predicts the held-out games better than Maia alone.
  */
 improves: boolean; 
@@ -1798,9 +1876,20 @@ elo: number; maxPositions: number;
  */
 extraElos?: number[]; 
 /**
- * Whether the fit also tries the temperature (`TEMPERATURES`).
+ * Whether the fit also tries the temperature (`TEMPERATURES`). A temperature other than 1
+ * must gain `MIN_GAIN` on the older games to be chosen.
  */
 fitTemperature?: boolean; 
+/**
+ * Whether the fit tries the style weights (`GRID`); without it they stay at 0. Twins v2 leave
+ * them out: they did not help to predict any player measured (I-67).
+ */
+fitStyle?: boolean | null; 
+/**
+ * The rhythm of the games (`bullet`, `blitz`, `rapid`, `classical`), for models that take it
+ * (DSC); the others ignore it.
+ */
+timeControl?: string | null; 
 /**
  * Evaluates this configuration on every game instead of fitting one (a twin edited by hand).
  */
@@ -1815,6 +1904,10 @@ white: PositionTreeNode[]; black: PositionTreeNode[]; whiteGames: number; blackG
  */
 whiteLines: BookLine[]; blackLines: BookLine[]; elapsedMs: number }
 export type PlayersTime = { white: number; black: number; winc: number; binc: number }
+/**
+ * A move with the probability the engine gives it (`engine_move_policy`).
+ */
+export type PolicyMove = { uci: string; probability: number }
 export type PositionGame = { game: NormalizedGame; ply: number }
 export type PositionGameMetadata = { snapshotOffset: number; id: number; white: string; black: string; whiteElo: number | null; blackElo: number | null; date: string | null; result: string; event: string; ply: number; nextMove: string }
 export type PositionGameSort = "index" | "date" | "averageElo" | "whiteElo" | "blackElo"
@@ -2083,7 +2176,11 @@ logLikelihood: number;
 /**
  * Share of moves where the most likely move was the one played.
  */
-top: number }
+top: number; 
+/**
+ * Share of moves where the move played was among the three most likely.
+ */
+top3: number }
 export type StyleGameRef = { 
 /**
  * Database of the game: a player's games can come from several (Lichess, Chess.com…).

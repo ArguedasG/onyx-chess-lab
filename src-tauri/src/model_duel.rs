@@ -1,16 +1,19 @@
-//! Model duel (market study 3, I-84/I-85): a human-move model against Maia 3 5M, the model of the
-//! catalog bots up to 2400, both at the same rating and sampling like the bots (`sampling`), with
-//! no Stockfish. A score near 50 % means the tested model plays at the strength its rating says on
-//! Maia's scale; otherwise the Elo difference is the correction a bot built on it would need.
+//! Model duel (market study 3, I-84/I-85): a human-move model against the catalog bot of a level,
+//! both sampling like the catalog bots of that level (`sampling`). Up to 2400 the bot is Maia 3 5M
+//! at its rating; above, Maia 3 5M at 2400 with the Stockfish filter of `strength_plan` (no style).
+//! A score near 50 % means the tested model, at the rating it was given, plays like the bot of that
+//! level; otherwise the Elo difference is the correction a bot built on it would need.
 //!
 //! - `ONYX_DUEL_KIND`: `dsc` or `maia`; `ONYX_DUEL_PATH`: the tested engine (a DSC executable or a
-//!   Maia 3 launcher such as `maia3-79m.exe`).
+//!   Maia 3 launcher such as `maia3-79m.exe`), `ONYX_DUEL_ARGS` its arguments separated by `|`.
 //! - `ONYX_MAIA_PATH`: the Maia 3 5M launcher (the reference). `HF_HOME` if the weights are elsewhere.
-//! - `ONYX_DUEL_ELOS` (`1200|1600|2000|2400`), `ONYX_DUEL_GAMES` per rating (40),
-//!   `ONYX_DUEL_OFFSET` (added to the tested model's own rating, 0), `ONYX_DUEL_OUT` (results
-//!   folder) and `ONYX_DUEL_MINUTES` (12).
+//!   `ONYX_STOCKFISH_PATH` for levels above 2400.
+//! - `ONYX_DUEL_ELOS` (`1200|1600|2000|2400`): bot levels, each one optionally with the tested
+//!   model's rating (`2000@1880`); without it, the level plus `ONYX_DUEL_OFFSET` (0).
+//!   `ONYX_DUEL_GAMES` per level (40), `ONYX_DUEL_OUT` (results folder), `ONYX_DUEL_TAG` (name of
+//!   the results, `{kind}{offset}` by default) and `ONYX_DUEL_MINUTES` (12).
 //! - `cargo test --release model_duel -- --ignored --nocapture`. Finished games are kept in
-//!   `games.jsonl` and skipped, so a lot stopped by its budget goes on where it was.
+//!   `games-{tag}.jsonl` and skipped, so a lot stopped by its budget goes on where it was.
 
 use std::{
     collections::{BTreeMap, HashMap},
@@ -29,7 +32,11 @@ use shakmaty::{
 };
 
 use crate::{
-    bot_candidates::{policy_launch, wait_for_maia_move},
+    bot_candidates::{
+        policy_launch, top_candidates, verify_candidates, wait_for_maia_move, MaiaCandidate,
+    },
+    bot_strength::{filtered_probabilities, strength_plan, PURE_MAIA_MAX_ELO},
+    bot_style::{LIKELY_MASS, LIKELY_MAX},
     engine::{BaseEngine, GoMode},
 };
 
@@ -38,7 +45,11 @@ const MAX_PLIES: usize = 300;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct DuelGame {
+    /// The bot's level.
     elo: u32,
+    /// The tested model's rating (0 in the first duels, where it was `elo` plus the offset).
+    #[serde(default)]
+    tested_elo: u32,
     game: u32,
     tested_white: bool,
     result: String,
@@ -55,13 +66,33 @@ fn env_or<T: std::str::FromStr>(name: &str, default: T) -> T {
         .unwrap_or(default)
 }
 
-/// Temperature and top-p of the catalog bots at that strength, as in the style laboratory.
+/// Temperature and top-p of the catalog bots of that level (`catalogSampling` in `humanBots.ts`),
+/// with the temperature scale of `strength_plan` above 2400.
 fn sampling(elo: u32) -> (f32, f32) {
-    if elo >= 1900 {
+    let (temperature, top_p) = if elo <= 1200 {
+        (1.12, 0.96)
+    } else if elo <= 1800 {
+        (1.0, 0.94)
+    } else if elo <= 2100 {
+        (0.92, 0.92)
+    } else if elo <= 2300 {
         (0.82, 0.88)
     } else {
-        (1.0, 0.94)
-    }
+        (0.72, 0.84)
+    };
+    (temperature * strength_plan(elo).temperature_scale, top_p)
+}
+
+/// A bot level and the rating the tested model plays it with: `2000` or `2000@1880`.
+fn parse_level(text: &str, offset: i32) -> Option<(u32, u32)> {
+    let (level, tested) = match text.trim().split_once('@') {
+        Some((level, tested)) => (level.trim().parse().ok()?, tested.trim().parse().ok()?),
+        None => {
+            let level: u32 = text.trim().parse().ok()?;
+            (level, (level as i32 + offset).max(0) as u32)
+        }
+    };
+    Some((level, tested))
 }
 
 /// Samples a move from a distribution with the bots' temperature and top-p.
@@ -104,9 +135,9 @@ enum Model {
 }
 
 impl Model {
-    async fn start(kind: &str, path: &Path) -> Model {
+    async fn start(kind: &str, path: &Path, args: &[String]) -> Model {
         if kind == "dsc" {
-            let mut engine = BaseEngine::spawn(path.to_path_buf(), &[]).await.unwrap();
+            let mut engine = BaseEngine::spawn(path.to_path_buf(), args).await.unwrap();
             engine.init_uci().await.unwrap();
             engine.set_option("OutputMode", "likelihood").await.unwrap();
             engine.set_option("MultiPV", 20).await.unwrap();
@@ -183,17 +214,65 @@ impl Model {
     }
 }
 
+/// The catalog bot of a level, without style: Maia 3 5M, with the Stockfish filter above 2400.
+struct Bot {
+    maia: Model,
+    stockfish: Option<BaseEngine>,
+}
+
+impl Bot {
+    /// The bot's distribution: Maia's, keeping above 2400 only the candidates Stockfish puts within
+    /// the level's margin of the best one, as `choose_bot_move` does.
+    async fn policy(&mut self, moves: &[String], elo: u32, opponent: u32) -> Vec<(String, f32)> {
+        let plan = strength_plan(elo);
+        let policy = self.maia.policy(moves, plan.maia_elo, opponent).await;
+        if elo <= PURE_MAIA_MAX_ELO || policy.len() < 2 {
+            return policy;
+        }
+        let stockfish = self
+            .stockfish
+            .as_mut()
+            .expect("ONYX_STOCKFISH_PATH for levels above 2400");
+        let raw: Vec<MaiaCandidate> = policy
+            .iter()
+            .map(|(uci, probability)| MaiaCandidate {
+                uci: uci.clone(),
+                probability: *probability,
+            })
+            .collect();
+        let likely: Vec<String> = top_candidates(&raw, LIKELY_MASS, LIKELY_MAX)
+            .into_iter()
+            .map(|candidate| candidate.uci)
+            .collect();
+        let verified = verify_candidates(
+            stockfish,
+            START_FEN,
+            moves,
+            &likely,
+            &GoMode::Time(plan.verify_ms),
+        )
+        .await
+        .unwrap();
+        let probabilities: Vec<f32> = raw.iter().map(|c| c.probability).collect();
+        filtered_probabilities(&raw, &probabilities, &verified, plan.margin_cp)
+            .into_iter()
+            .zip(policy)
+            .filter(|(probability, _)| *probability > 0.0)
+            .map(|(probability, (uci, _))| (uci, probability))
+            .collect()
+    }
+}
+
 async fn play(
     tested: &mut Model,
-    reference: &mut Model,
+    reference: &mut Bot,
     elo: u32,
-    offset: i32,
+    tested_elo: u32,
     game: u32,
 ) -> DuelGame {
     let tested_white = game % 2 == 0;
     let mut rng = StdRng::seed_from_u64(u64::from(elo) * 1_000 + u64::from(game));
     let (temperature, top_p) = sampling(elo);
-    let tested_elo = (elo as i32 + offset).max(0) as u32;
     let mut position = Chess::default();
     let mut moves: Vec<String> = Vec::new();
     let mut sans: Vec<String> = Vec::new();
@@ -262,6 +341,7 @@ async fn play(
     pgn.push_str(result);
     DuelGame {
         elo,
+        tested_elo,
         game,
         tested_white,
         result: result.to_string(),
@@ -285,17 +365,22 @@ fn read_games(file: &Path) -> Vec<DuelGame> {
         .collect()
 }
 
-fn summary(games: &[DuelGame], kind: &str, offset: i32) -> String {
-    let mut by_elo: BTreeMap<u32, Vec<&DuelGame>> = BTreeMap::new();
+fn summary(games: &[DuelGame], kind: &str, tag: &str) -> String {
+    let mut by_elo: BTreeMap<(u32, u32), Vec<&DuelGame>> = BTreeMap::new();
     for game in games {
-        by_elo.entry(game.elo).or_default().push(game);
+        by_elo
+            .entry((game.elo, game.tested_elo))
+            .or_default()
+            .push(game);
     }
     let mut text = format!(
-        "# Duelo: {kind} (desplazamiento {offset:+}) contra Maia 3 5M al mismo rating\n\n\
-         | Rating | Partidas | Puntuación del modelo | Diferencia de Elo (IC 95 %) | Tablas | Jugadas medias |\n\
-         | --- | --- | --- | --- | --- | --- |\n"
+        "# Duelo {tag}: {kind} contra el bot del catálogo de cada nivel\n\n\
+         El bot es Maia 3 5M a su nivel hasta 2400 y Maia 3 5M 2400 con el filtro de Stockfish por \
+         encima, sin estilo. Diferencia positiva: el modelo juega más fuerte que el bot.\n\n\
+         | Nivel del bot | Rating del modelo | Partidas | Puntuación del modelo | Diferencia de Elo (IC 95 %) | Tablas | Jugadas medias |\n\
+         | --- | --- | --- | --- | --- | --- | --- |\n"
     );
-    for (elo, list) in by_elo {
+    for ((elo, tested_elo), list) in by_elo {
         let n = list.len() as f64;
         let scores: Vec<f64> = list.iter().map(|g| f64::from(g.tested_score)).collect();
         let mean = scores.iter().sum::<f64>() / n;
@@ -305,7 +390,12 @@ fn summary(games: &[DuelGame], kind: &str, offset: i32) -> String {
         let plies = list.iter().map(|g| f64::from(g.plies)).sum::<f64>() / n;
         let _ = writeln!(
             text,
-            "| {elo} | {} | {:.1} % | {:+.0} ({:+.0} a {:+.0}) | {draws} | {:.0} |",
+            "| {elo} | {} | {} | {:.1} % | {:+.0} ({:+.0} a {:+.0}) | {draws} | {:.0} |",
+            if tested_elo == 0 {
+                "—".to_string()
+            } else {
+                tested_elo.to_string()
+            },
             list.len(),
             mean * 100.0,
             elo_from_score(mean),
@@ -328,29 +418,54 @@ async fn model_duel() {
     let offset: i32 = env_or("ONYX_DUEL_OFFSET", 0);
     let games_per_elo: u32 = env_or("ONYX_DUEL_GAMES", 40);
     let minutes: u64 = env_or("ONYX_DUEL_MINUTES", 12);
-    let elos: Vec<u32> = std::env::var("ONYX_DUEL_ELOS")
+    let levels: Vec<(u32, u32)> = std::env::var("ONYX_DUEL_ELOS")
         .unwrap_or_else(|_| "1200|1600|2000|2400".into())
         .split('|')
-        .filter_map(|e| e.trim().parse().ok())
+        .filter_map(|level| parse_level(level, offset))
         .collect();
+    let args: Vec<String> = std::env::var("ONYX_DUEL_ARGS")
+        .map(|args| {
+            args.split('|')
+                .filter(|a| !a.is_empty())
+                .map(String::from)
+                .collect()
+        })
+        .unwrap_or_default();
+    let tag = std::env::var("ONYX_DUEL_TAG").unwrap_or_else(|_| format!("{kind}{offset:+}"));
     let deadline = Instant::now() + Duration::from_secs(minutes * 60);
-    let file = out.join(format!("games-{kind}{offset:+}.jsonl"));
+    let file = out.join(format!("games-{tag}.jsonl"));
     let done = read_games(&file);
 
-    let mut tested = Model::start(&kind, &tested_path).await;
-    let mut reference = Model::start("maia", &maia_path).await;
+    let mut tested = Model::start(&kind, &tested_path, &args).await;
+    let stockfish = match levels.iter().any(|(elo, _)| *elo > PURE_MAIA_MAX_ELO) {
+        true => {
+            let path = std::env::var("ONYX_STOCKFISH_PATH").expect("ONYX_STOCKFISH_PATH");
+            let mut engine = BaseEngine::spawn(PathBuf::from(path), &[]).await.unwrap();
+            engine.init_uci().await.unwrap();
+            engine.set_option("Threads", 1).await.unwrap();
+            engine.set_option("Hash", 64).await.unwrap();
+            Some(engine)
+        }
+        false => None,
+    };
+    let mut reference = Bot {
+        maia: Model::start("maia", &maia_path, &[]).await,
+        stockfish,
+    };
     let started = Instant::now();
     let mut played = 0;
-    'all: for &elo in &elos {
+    'all: for &(elo, tested_elo) in &levels {
         for game in 0..games_per_elo {
-            if done.iter().any(|g| g.elo == elo && g.game == game) {
+            if done.iter().any(|g| {
+                g.elo == elo && g.game == game && (g.tested_elo == tested_elo || g.tested_elo == 0)
+            }) {
                 continue;
             }
             if Instant::now() >= deadline {
                 println!("time budget reached at {elo}: run the lot again to go on");
                 break 'all;
             }
-            let record = play(&mut tested, &mut reference, elo, offset, game).await;
+            let record = play(&mut tested, &mut reference, elo, tested_elo, game).await;
             let mut handle = fs::OpenOptions::new()
                 .create(true)
                 .append(true)
@@ -361,11 +476,22 @@ async fn model_duel() {
         }
     }
     tested.quit().await;
-    reference.quit().await;
+    reference.maia.quit().await;
+    if let Some(mut stockfish) = reference.stockfish {
+        let _ = stockfish.quit().await;
+    }
     println!("{played} games in {:.0} s", started.elapsed().as_secs_f32());
-    let text = summary(&read_games(&file), &kind, offset);
-    fs::write(out.join(format!("summary-{kind}{offset:+}.md")), &text).unwrap();
+    let text = summary(&read_games(&file), &kind, &tag);
+    fs::write(out.join(format!("summary-{tag}.md")), &text).unwrap();
     println!("{text}");
+}
+
+#[test]
+fn a_level_may_name_the_tested_rating() {
+    assert_eq!(parse_level("2000", 0), Some((2000, 2000)));
+    assert_eq!(parse_level("2000", -120), Some((2000, 1880)));
+    assert_eq!(parse_level(" 2600@2350 ", 50), Some((2600, 2350)));
+    assert_eq!(parse_level("x", 0), None);
 }
 
 #[test]

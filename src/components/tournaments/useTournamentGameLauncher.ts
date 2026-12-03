@@ -4,7 +4,6 @@ import { INITIAL_FEN } from "chessops/fen";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import type { LocalEngine } from "@/utils/engines";
 import {
     enginesAtom,
     gameInputColorAtom,
@@ -15,7 +14,7 @@ import {
     tabsAtom,
     activeTabAtom,
 } from "@/state/atoms";
-import { DEFAULT_HUMAN_BOT_PROFILE_ID, isMaiaEngine } from "@/utils/humanBots";
+import { DEFAULT_HUMAN_BOT_PROFILE_ID } from "@/utils/humanBots";
 import { twinIdOfParticipant } from "@/utils/preparation/savedTwins";
 import { accountPlayerNames } from "@/utils/players/accountSources";
 import { createTab } from "@/utils/tabs";
@@ -25,6 +24,7 @@ import {
     type TournamentGame,
     USER_PARTICIPANT_ID,
 } from "@/utils/tournaments/types";
+import { preferredMaia } from "@/utils/maiaChoice";
 
 /** Headers that tie a game on the board to its tournament. */
 export const TOURNAMENT_HEADERS = {
@@ -59,10 +59,7 @@ export function useTournamentGameLauncher() {
 
     return useCallback(
         async (tournament: Tournament, game: TournamentGame) => {
-            const maia = (engines ?? []).find(
-                (engine): engine is LocalEngine =>
-                    engine.type === "local" && Boolean(engine.path) && isMaiaEngine(engine),
-            );
+            const maia = preferredMaia(engines);
             if (!maia) {
                 notifications.show({
                     color: "yellow",

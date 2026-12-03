@@ -7,8 +7,11 @@ import {
   Button,
   Group,
   List,
+  Collapse,
   Paper,
   Progress,
+  Radio,
+  SimpleGrid,
   Stack,
   Text,
   ThemeIcon,
@@ -21,23 +24,25 @@ import {
   IconCpu,
   IconDownload,
   IconPlus,
+  IconSparkles,
   IconX,
 } from "@tabler/icons-react";
 import { useNavigate } from "@tanstack/react-router";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { commands } from "@/bindings";
 import { Modal } from "@/components/common/Modal";
 import { useProgress } from "@/hooks/useProgress";
 import {
   engineSetupOpenAtom,
+  type MaiaPlan,
   maiaRepairInterruptedAtom,
   type RecommendedEngine,
   useRecommendedEngines,
 } from "@/hooks/useRecommendedEngines";
 import { RECOMMENDED_STOCKFISH_PROGRESS_ID } from "@/utils/engineSetup";
-import { MANAGED_MAIA_PROGRESS_ID } from "@/utils/managedMaia";
+import { MANAGED_MAIA_PROGRESS_ID, managedAddonProgressId } from "@/utils/managedMaia";
 import { useAtom, useAtomValue } from "jotai";
 
 function EngineRow({
@@ -141,15 +146,19 @@ export function RecommendedEngines({ focus }: { focus?: RecommendedEngine }) {
     !setup.hasStockfish && "stockfish",
     showMaia && (!setup.hasMaia || setup.maiaNeedsRepair) && "maia",
   ].filter(Boolean) as RecommendedEngine[];
+  const extrasMissing = setup.wantsExtras && !setup.extrasInstalled;
+  const showExtras = setup.wantsExtras || setup.state.extras !== "idle";
 
   const buttonLabel =
     missing.length === 2
       ? t("EngineSetup.InstallBoth")
       : missing[0] === "stockfish"
         ? t("EngineSetup.InstallStockfish")
-        : setup.maiaNeedsRepair
-          ? t("EngineSetup.RepairMaia")
-          : t("EngineSetup.InstallMaia");
+        : missing[0] === "maia"
+          ? setup.maiaNeedsRepair
+            ? t("EngineSetup.RepairMaia")
+            : t("EngineSetup.InstallMaia")
+          : t("EngineSetup.InstallExtras", "Finish the Complete installation");
 
   const stockfishRow = (
     <EngineRow
@@ -192,7 +201,34 @@ export function RecommendedEngines({ focus }: { focus?: RecommendedEngine }) {
         </Alert>
       )}
       {focus === "maia" ? [maiaRow, stockfishRow] : [stockfishRow, maiaRow]}
-      {missing.length > 0 ? (
+      {showMaia && showExtras && (
+        <EngineRow
+          key="extras"
+          icon={<IconSparkles size={20} />}
+          name={t("EngineSetup.Extras", "Complete installation")}
+          description={t(
+            "EngineSetup.ExtrasDesc",
+            "More realistic human models, above all from club level. About 600 MB more.",
+          )}
+          installed={setup.extrasInstalled}
+          installing={setup.state.extras === "installing"}
+          failed={setup.state.extras === "error"}
+          error={setup.errors.extras}
+          progressId={managedAddonProgressId(setup.currentAddon)}
+          onCancel={() =>
+            void commands.cancelManagedMaiaInstall(managedAddonProgressId(setup.currentAddon))
+          }
+        />
+      )}
+      {setup.choosingPlan && !setup.installing && (
+        <PlanChoice
+          plan={setup.plan}
+          recommended={setup.recommendedPlan}
+          freeSpaceMb={setup.freeSpaceMb}
+          onChange={setup.setPlan}
+        />
+      )}
+      {missing.length > 0 || extrasMissing ? (
         <>
           <Button
             leftSection={<IconDownload size={16} />}
@@ -202,13 +238,38 @@ export function RecommendedEngines({ focus }: { focus?: RecommendedEngine }) {
             {buttonLabel}
           </Button>
           <Text size="xs" c="dimmed" ta="center">
-            {setup.installing ? t("EngineSetup.KeepUsing") : t("EngineSetup.Space")}
+            {setup.installing
+              ? t("EngineSetup.KeepUsing")
+              : missing.includes("maia") && setup.wantsExtras
+                ? t(
+                    "EngineSetup.SpaceComplete",
+                    "Needs about 2.1 GB free and an internet connection.",
+                  )
+                : missing.length > 0
+                  ? t("EngineSetup.Space")
+                  : t(
+                      "EngineSetup.SpaceExtras",
+                      "Needs about 600 MB free and an internet connection.",
+                    )}
           </Text>
         </>
       ) : (
-        <Text size="sm" c="teal" ta="center" fw={500}>
-          {t("EngineSetup.AllReady")}
-        </Text>
+        <>
+          <Text size="sm" c="teal" ta="center" fw={500}>
+            {t("EngineSetup.AllReady")}
+          </Text>
+          {showMaia && setup.hasManagedMaia && !setup.extrasInstalled && !setup.wantsExtras && (
+            <Text size="xs" c="dimmed" ta="center">
+              {t(
+                "EngineSetup.UpgradeHint",
+                "You have the Basic installation. The Complete one makes bots and twins more realistic, above all from club level.",
+              )}{" "}
+              <Anchor size="xs" onClick={() => void setup.upgradeToComplete()}>
+                {t("EngineSetup.Upgrade", "Move to Complete (about 600 MB)")}
+              </Anchor>
+            </Text>
+          )}
+        </>
       )}
       {setup.state.stockfish === "error" && !setup.hasStockfish && (
         <ManualStockfishSteps os={setup.os} />
@@ -218,6 +279,98 @@ export function RecommendedEngines({ focus }: { focus?: RecommendedEngine }) {
           {t("EngineSetup.MaiaManual")}
         </Text>
       )}
+    </Stack>
+  );
+}
+
+/**
+ * The choice between the two installations, in plain words and without model names (they are under
+ * "Details"). The recommended one depends on the free space; either can be changed later in Engines.
+ */
+function PlanChoice({
+  plan,
+  recommended,
+  freeSpaceMb,
+  onChange,
+}: {
+  plan: MaiaPlan;
+  recommended: MaiaPlan;
+  freeSpaceMb: number | null | undefined;
+  onChange: (plan: MaiaPlan) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const [details, setDetails] = useState(false);
+  const options: { value: MaiaPlan; title: string; size: string; description: string }[] = [
+    {
+      value: "basic",
+      title: t("EngineSetup.Plan.Basic", "Basic"),
+      size: t("EngineSetup.Plan.BasicSize", "About 700 MB"),
+      description: t("EngineSetup.Plan.BasicDesc", "Human-like bots and preparation tools."),
+    },
+    {
+      value: "complete",
+      title: t("EngineSetup.Plan.Complete", "Complete"),
+      size: t("EngineSetup.Plan.CompleteSize", "About 1.3 GB"),
+      description: t(
+        "EngineSetup.Plan.CompleteDesc",
+        "More realistic bots and twins, above all from club level; faster preparation.",
+      ),
+    },
+  ];
+  return (
+    <Stack gap={6}>
+      <Radio.Group value={plan} onChange={(value) => onChange(value as MaiaPlan)}>
+        <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="xs">
+          {options.map((option) => (
+            <Radio.Card key={option.value} value={option.value} radius="md" p="sm">
+              <Group wrap="nowrap" align="flex-start" gap="xs">
+                <Radio.Indicator size="xs" mt={3} />
+                <Box miw={0}>
+                  <Group gap={6} wrap="nowrap">
+                    <Text fw={600} size="sm">
+                      {option.title}
+                    </Text>
+                    {option.value === recommended && (
+                      <Badge size="xs" variant="light">
+                        {t("EngineSetup.Plan.Recommended", "Recommended")}
+                      </Badge>
+                    )}
+                  </Group>
+                  <Text size="xs" c="dimmed">
+                    {option.size}
+                  </Text>
+                  <Text size="xs" mt={4}>
+                    {option.description}
+                  </Text>
+                </Box>
+              </Group>
+            </Radio.Card>
+          ))}
+        </SimpleGrid>
+      </Radio.Group>
+      <Text size="xs" c="dimmed">
+        {t(
+          "EngineSetup.Plan.Which",
+          "Which one? The Complete one if you have plenty of free space; if not, the Basic one. You can move to the Complete one later from Engines.",
+        )}
+        {freeSpaceMb != null &&
+          ` ${t("EngineSetup.Plan.FreeSpace", "You have {{size}} GB free.", {
+            size: (freeSpaceMb / 1024).toLocaleString(i18n.language, {
+              maximumFractionDigits: 1,
+            }),
+          })}`}{" "}
+        <Anchor size="xs" onClick={() => setDetails((open) => !open)}>
+          {t("EngineSetup.Plan.Details", "Details")}
+        </Anchor>
+      </Text>
+      <Collapse in={details}>
+        <Text size="xs" c="dimmed">
+          {t(
+            "EngineSetup.Plan.DetailsText",
+            "Basic: Maia 3 (5M). Complete: also Maia 3 79M and DSC-79M (ChessDS, weights CC BY 4.0), in the same installation. Each can be added or removed later in Engines.",
+          )}
+        </Text>
+      </Collapse>
     </Stack>
   );
 }

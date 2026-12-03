@@ -65,6 +65,7 @@ import LocalImage from "../common/LocalImage";
 import OpenFolderButton from "../common/OpenFolderButton";
 import LinesSlider from "../panels/analysis/LinesSlider";
 import AddEngine from "./AddEngine";
+import { HumanModelSetting } from "./HumanModelSetting";
 import { RecommendedEngines } from "./RecommendedEngines";
 import { displayableEngineImage } from "@/utils/engineSetup";
 
@@ -141,6 +142,7 @@ export default function EnginesPage() {
           </Group>
         </Alert>
       )}
+      <HumanModelSetting />
       <Group grow flex={1} style={{ overflow: "hidden" }} align="start" px="md" pb="md">
         <Paper withBorder style={{ borderWidth: 2 }} h="100%">
           <Stack gap={0} h="100%" style={{ overflow: "hidden" }}>
