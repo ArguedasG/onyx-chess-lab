@@ -16,7 +16,7 @@ import { humanModelEngines } from "@/utils/preparation/humanModels";
  * Reminder that a preparation suggestion is a reading of past games, not a certainty (I-32).
  * Kept visible but quiet: one line, with the reasons on hover.
  */
-export function SuggestionNote({ games }: { games?: number }) {
+export function SuggestionNote({ games, isSelf = false }: { games?: number; isSelf?: boolean }) {
   const { t } = useTranslation();
   return (
     <Alert
@@ -37,16 +37,22 @@ export function SuggestionNote({ games }: { games?: number }) {
       }
     >
       <Text size="xs" c="dimmed">
-        {games != null
+        {isSelf && games != null
           ? t(
-              "Preparation.Note.BodyGames",
-              "A summary of trends in {{count}} past games. Rivals change, prepare surprises and play differently over the board: use it as a starting point and check every line yourself.",
+              "Preparation.Note.BodySelf",
+              "A summary of trends in {{count}} of your past games, not a diagnosis: a result below par can also be bad luck or stronger opponents. Use it as a starting point and check it in the games.",
               { count: games },
             )
-          : t(
-              "Preparation.Note.Body",
-              "A summary of trends in past games. Rivals change, prepare surprises and play differently over the board: use it as a starting point and check every line yourself.",
-            )}
+          : games != null
+            ? t(
+                "Preparation.Note.BodyGames",
+                "A summary of trends in {{count}} past games. Rivals change, prepare surprises and play differently over the board: use it as a starting point and check every line yourself.",
+                { count: games },
+              )
+            : t(
+                "Preparation.Note.Body",
+                "A summary of trends in past games. Rivals change, prepare surprises and play differently over the board: use it as a starting point and check every line yourself.",
+              )}
       </Text>
     </Alert>
   );

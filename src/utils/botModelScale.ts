@@ -19,6 +19,10 @@ export type BotModel = (typeof BOT_MODELS)[number];
  * from the nearest points and a slope of about 1.3 Elo of strength per point of DSC rating.
  * Maia's ladder flattens near 2400, so its 2400 bot needs little more than its 2000 one; the
  * filtered bots above it are much stronger.
+ *
+ * Above 2800 DSC stops getting stronger (2026-12-03, against the 2800 bot: 2640 ±0, 2730 −48,
+ * 2900 −64), so it stays at 2550 and the Stockfish filter, with DSC's own margins
+ * (`bot_strength.rs`), takes the bot to 3000.
  */
 const DSC_BOT_RATINGS: readonly [number, number][] = [
     [800, 1150],

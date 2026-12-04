@@ -8,14 +8,14 @@
 
 ## 0. Qué se revisó
 
-| Herramienta | Qué es | Qué aportó |
-| --- | --- | --- |
-| [ChessRocket](https://chessrocket.com/) | Entrenamiento por niveles, bot que conversa, modos de táctica | Vídeos cortos en la web, adivinar la jugada, sesión diaria, pistas CCT |
-| [whatsthisposition](https://www.whatsthisposition.com/) | Explicación de posiciones, código abierto (GPL-3.0, TypeScript) | Referencia para hechos y explicaciones; puzzle desde el lado del rival |
-| [Out of Book](https://outofbookchess.com/es) | Repertorio frente a partidas reales | Casi todo ya está en I-19; olvido en partida real → fallo FSRS |
-| [CQLi](https://cql64.com/) | Lenguaje de consultas por patrones sobre PGN (BSD) | Búsqueda por patrones y biblioteca de consultas |
-| [Kibitz de Vidit](https://kibitzchess.app/hackathon-submission) (el FIDE Predictor) | Predicción de la jugada humana de un GM | Es la política de una red de Lc0 ya existente: ~59 % primera opción, ~86 % entre las 3 primeras, en 2.500 jugadas de jugadores de 2500 o más. Su red propia daba ~45 % |
-| [Kibitz de avienu](https://kibitzchess.org/) (otro proyecto) | App Tauri/Rust parecida a Onyx | Prueba del autor (2026-11-29): interfaz y software peores que Onyx, ideas ya cubiertas. Explicar da demasiados planes, a veces incorrectos. Solo sirve como referencia de código (BSD-3) para hechos estáticos |
+| Herramienta                                                                         | Qué es                                                          | Qué aportó                                                                                                                                                                                                     |
+| ----------------------------------------------------------------------------------- | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [ChessRocket](https://chessrocket.com/)                                             | Entrenamiento por niveles, bot que conversa, modos de táctica   | Vídeos cortos en la web, adivinar la jugada, sesión diaria, pistas CCT                                                                                                                                         |
+| [whatsthisposition](https://www.whatsthisposition.com/)                             | Explicación de posiciones, código abierto (GPL-3.0, TypeScript) | Referencia para hechos y explicaciones; puzzle desde el lado del rival                                                                                                                                         |
+| [Out of Book](https://outofbookchess.com/es)                                        | Repertorio frente a partidas reales                             | Casi todo ya está en I-19; olvido en partida real → fallo FSRS                                                                                                                                                 |
+| [CQLi](https://cql64.com/)                                                          | Lenguaje de consultas por patrones sobre PGN (BSD)              | Búsqueda por patrones y biblioteca de consultas                                                                                                                                                                |
+| [Kibitz de Vidit](https://kibitzchess.app/hackathon-submission) (el FIDE Predictor) | Predicción de la jugada humana de un GM                         | Es la política de una red de Lc0 ya existente: ~59 % primera opción, ~86 % entre las 3 primeras, en 2.500 jugadas de jugadores de 2500 o más. Su red propia daba ~45 %                                         |
+| [Kibitz de avienu](https://kibitzchess.org/) (otro proyecto)                        | App Tauri/Rust parecida a Onyx                                  | Prueba del autor (2026-11-29): interfaz y software peores que Onyx, ideas ya cubiertas. Explicar da demasiados planes, a veces incorrectos. Solo sirve como referencia de código (BSD-3) para hechos estáticos |
 
 ## Orden acordado (2026-11-29)
 
@@ -171,53 +171,52 @@ grande medida hasta ahora. El autoajuste del rating puede seguir afinando a part
     - Aquí la temperatura 0,8 sí ayudó (+0,026 ± 0,009); es el primer caso.
   - **Tamaños de Maia 3** (jugadas de prueba, al mejor rating de 5M, ganancia frente a 5M):
 
-    | Jugador | 23M | 79M | Toby |
-    | --- | --- | --- | --- |
-    | Gabo (1336) | +0,045 | +0,060 | +0,074 |
-    | Kevin (1310) | +0,032 | +0,060 | +0,023 |
+    | Jugador            | 23M    | 79M    | Toby   |
+    | ------------------ | ------ | ------ | ------ |
+    | Gabo (1336)        | +0,045 | +0,060 | +0,074 |
+    | Kevin (1310)       | +0,032 | +0,060 | +0,023 |
     | I_NewPlayer (1075) | +0,034 | +0,061 | −0,080 |
-    | cuak2 (1045) | +0,021 | +0,037 | −0,026 |
-    | Josueprq11 (1733) | +0,029 | +0,039 | +0,016 |
-
+    | cuak2 (1045)       | +0,021 | +0,037 | −0,026 |
+    | Josueprq11 (1733)  | +0,029 | +0,039 | +0,016 |
     - **Maia 79M es lo mejor para este público:** mejora a 5M en los cinco y le gana o empata a
       Toby en todos, con 0,25 s por posición, macOS incluido, en el mismo entorno que ya instala
       Onyx.
     - El acierto en la primera opción casi no cambia; la mejora está en entre las 3 primeras
       (+1–3 puntos) y en la verosimilitud.
+
   - **Rápidas (2026-11-30, tres jugadores):** solo las partidas recientes (`ONYX_BENCH_LAST_GAMES`),
     porque su nivel cambió mucho con el tiempo. Sin Toby.
 
-    | Jugador | Rápidas: rating reciente → mejor Maia 5M | Blitz: rating → mejor Maia 5M | 79M frente a 5M (rápidas) |
-    | --- | --- | --- | --- |
-    | cuak2 (150 partidas, 250 jugadas de prueba) | 1010 → 1710–1910 (+700/+900) | 1045 → 1745 | +0,071 ± 0,024 |
-    | Josueprq11 (120, 220) | 1855 → 2055 (+200) | 1733 → 1733–2033 | +0,116 ± 0,025 |
-    | I_NewPlayer (300, 492) | 1352 → 1852–2052 (+500/+700) | 1075 → 1775 | +0,041 ± 0,017 |
-
+    | Jugador                                     | Rápidas: rating reciente → mejor Maia 5M | Blitz: rating → mejor Maia 5M | 79M frente a 5M (rápidas) |
+    | ------------------------------------------- | ---------------------------------------- | ----------------------------- | ------------------------- |
+    | cuak2 (150 partidas, 250 jugadas de prueba) | 1010 → 1710–1910 (+700/+900)             | 1045 → 1745                   | +0,071 ± 0,024            |
+    | Josueprq11 (120, 220)                       | 1855 → 2055 (+200)                       | 1733 → 1733–2033              | +0,116 ± 0,025            |
+    | I_NewPlayer (300, 492)                      | 1352 → 1852–2052 (+500/+700)             | 1075 → 1775                   | +0,041 ± 0,017            |
     - **El mejor rating de Maia es casi el mismo en los dos ritmos** para cada jugador (~1750–1900,
       ~2050, ~1800–2050). Lo que cambia es la diferencia con el rating de chess.com de cada ritmo.
       Maia parece medir la fuerza del jugador, y el rating de la plataforma por ritmo es lo que
       hay que convertir.
     - Maia 79M mejora a 5M también en rápidas, y más que en blitz.
     - Son muestras pequeñas (220–250 jugadas de prueba en dos de los tres jugadores).
+
   - **Maestros (2026-11-30, cuatro jugadores, clásicas presenciales y blitz de chess.com):**
     - Parámetros: 250 partidas recientes (173 para Cabezas) y 300 jugadas de prueba.
     - Maia 5M y 79M a 2600, su tope; con Maia 5M, 2600 fue siempre su mejor rating.
     - DSC-79M y Toby con el rating real de cada partida.
 
-    | Jugador | Maia 5M | Maia 79M | DSC-79M | Toby 2 |
-    | --- | --- | --- | --- | --- |
-    | Cabezas, clásicas (~2200) | −1,448 (51,0 %) | −1,398 (52,0 %, a 2300) | −1,136 (60,7 %) | **−0,947 (70,0 %)** |
-    | Ávila, clásicas (~2500) | −1,460 (52,3 %) | −1,278 (56,7 %) | −1,157 (62,7 %) | **−0,918 (69,0 %)** |
-    | Henríquez, clásicas (~2600) | −1,572 (49,0 %) | −1,372 (52,3 %) | −1,221 (59,0 %) | **−1,025 (65,7 %)** |
-    | Martínez, clásicas (~2617) | −1,390 (53,7 %) | −1,266 (56,3 %) | −1,103 (60,7 %) | **−0,873 (68,3 %)** |
-    | KbzasDavid16, blitz (~2650) | −1,281 (54,3 %) | −1,165 (59,0 %) | −1,157 (59,7 %) | **−1,111 (62,0 %)** |
-    | Caracternin123, blitz (~2870) | −1,343 (53,7 %) | −1,139 (58,0 %) | −1,129 (61,7 %) | **−1,112 (62,3 %)** |
-    | Kurufzugun, blitz (~3080) | −1,452 (51,0 %) | −1,228 (55,7 %) | −1,066 (59,3 %) | **−1,063 (63,7 %)** |
-    | Jospem, blitz (~3160) | −1,587 (49,7 %) | −1,374 (54,7 %) | −1,259 (55,7 %) | **−1,226 (57,6 %)** |
+    | Jugador                       | Maia 5M         | Maia 79M                | DSC-79M         | Toby 2              |
+    | ----------------------------- | --------------- | ----------------------- | --------------- | ------------------- |
+    | Cabezas, clásicas (~2200)     | −1,448 (51,0 %) | −1,398 (52,0 %, a 2300) | −1,136 (60,7 %) | **−0,947 (70,0 %)** |
+    | Ávila, clásicas (~2500)       | −1,460 (52,3 %) | −1,278 (56,7 %)         | −1,157 (62,7 %) | **−0,918 (69,0 %)** |
+    | Henríquez, clásicas (~2600)   | −1,572 (49,0 %) | −1,372 (52,3 %)         | −1,221 (59,0 %) | **−1,025 (65,7 %)** |
+    | Martínez, clásicas (~2617)    | −1,390 (53,7 %) | −1,266 (56,3 %)         | −1,103 (60,7 %) | **−0,873 (68,3 %)** |
+    | KbzasDavid16, blitz (~2650)   | −1,281 (54,3 %) | −1,165 (59,0 %)         | −1,157 (59,7 %) | **−1,111 (62,0 %)** |
+    | Caracternin123, blitz (~2870) | −1,343 (53,7 %) | −1,139 (58,0 %)         | −1,129 (61,7 %) | **−1,112 (62,3 %)** |
+    | Kurufzugun, blitz (~3080)     | −1,452 (51,0 %) | −1,228 (55,7 %)         | −1,066 (59,3 %) | **−1,063 (63,7 %)** |
+    | Jospem, blitz (~3160)         | −1,587 (49,7 %) | −1,374 (54,7 %)         | −1,259 (55,7 %) | **−1,226 (57,6 %)** |
 
     (Log-verosimilitud por jugada, más alto es mejor; entre paréntesis, el acierto en la primera
     opción.)
-
     - **Clásicas presenciales:** Toby gana con mucha diferencia (65–70 %), luego DSC (59–63 %),
       Maia 79M (52–57 %) y Maia 5M (49–54 %).
       - **Posible contaminación:** Toby y DSC entrenaron con partidas presenciales de TWIC (DSC,
@@ -234,22 +233,22 @@ grande medida hasta ahora. El autoajuste del rating puede seguir afinando a part
       - Toby es el más fiel, pero tarda ~1,5 s por posición en CPU y no tiene versión para Mac.
       - Con amateurs (≤ ~1700 de blitz en chess.com), Maia 79M empata con Toby.
       - Queda sin medir la zona intermedia (~1800–2200).
+
   - **Zona media y DSC en amateurs (2026-12-01):**
     - Jeferson (blitz de chess.com, ~1976) y Daniel (~2316).
     - DSC también con los cinco amateurs: rating real y +400; ±300 en la zona media
       (`ONYX_DSC_OFFSET`).
     - Log-verosimilitud por jugada en las jugadas de prueba; para cada modelo, su mejor rating:
 
-    | Jugador (blitz de chess.com) | Maia 5M | Maia 79M | DSC-79M (mejor ajuste) | Toby 2 |
-    | --- | --- | --- | --- | --- |
-    | cuak2 (1045) | −1,450 | **−1,413** | −1,417 (+400) | −1,488 |
-    | I_NewPlayer (1075) | −1,463 | **−1,402** | −1,424 (+400) | −1,552 |
-    | Kevin (1310) | −1,454 | −1,394 | **−1,389** (+400) | −1,431 |
-    | Gabo (1336) | −1,223 | −1,163 | **−1,124** (real) | −1,150 |
-    | Josueprq11 (1733) | −1,274 | −1,235 | **−1,191** (real) | −1,258 |
-    | Jeferson (1976) | −1,238 | −1,151 | **−1,069** (real) | −1,113 |
-    | Daniel (2316) | −1,456 | −1,332 | **−1,308** (−300) | −1,412 (241 jugadas) |
-
+    | Jugador (blitz de chess.com) | Maia 5M | Maia 79M   | DSC-79M (mejor ajuste) | Toby 2               |
+    | ---------------------------- | ------- | ---------- | ---------------------- | -------------------- |
+    | cuak2 (1045)                 | −1,450  | **−1,413** | −1,417 (+400)          | −1,488               |
+    | I_NewPlayer (1075)           | −1,463  | **−1,402** | −1,424 (+400)          | −1,552               |
+    | Kevin (1310)                 | −1,454  | −1,394     | **−1,389** (+400)      | −1,431               |
+    | Gabo (1336)                  | −1,223  | −1,163     | **−1,124** (real)      | −1,150               |
+    | Josueprq11 (1733)            | −1,274  | −1,235     | **−1,191** (real)      | −1,258               |
+    | Jeferson (1976)              | −1,238  | −1,151     | **−1,069** (real)      | −1,113               |
+    | Daniel (2316)                | −1,456  | −1,332     | **−1,308** (−300)      | −1,412 (241 jugadas) |
     - **DSC empata con Maia 79M en los amateurs más bajos (~1000) y gana desde ~1300.** Aunque se
       entrenó con jugadores de 2200 o más, con el rating bien puesto predice igual de bien abajo.
       Además es el doble de rápido que Maia 79M (~0,12 s) y no necesita Python.
@@ -258,8 +257,10 @@ grande medida hasta ahora. El autoajuste del rating puede seguir afinando a part
     - Con Daniel, el mejor rating de Maia 5M también quedó por debajo del suyo (2116 frente a
       2316).
     - Toby no ganó en ningún jugador de la zona media ni de amateurs, salvo empatar con Gabo.
+
   - Resultados completos en `G:\Ajedrez ssd2\Onyx\Experimentos\Banco gemelo`; Toby 2 en
     `G:\Ajedrez ssd2\Onyx\Motores\Toby-2.0`.
+
 - **Antes de decidir:** medirlo con el banco de I-67 en las mismas partidas que Maia. El resultado
   publicado es en clásicas presenciales; los usuarios de Onyx juegan sobre todo blitz en línea.
 
@@ -355,12 +356,12 @@ Los pesos de 79M son 316 MB más (23M: 92 MB) y reusan el mismo entorno. Con 79M
 
 1. **Un modelo humano por nivel, elegido por Onyx:**
 
-   | Nivel del bot o gemelo (en escala de Maia/Lichess) | Modelo | Por qué |
-   | --- | --- | --- |
-   | Hasta ~2000 | **Maia 3 79M** (5M si no está instalada) | Empata con Toby en amateurs, ~0,25 s por posición, todas las plataformas |
-   | Desde ~2200 | **DSC-79M** | Supera a las dos Maias en todos los maestros, ~0,12 s, macOS incluido, pesos CC BY 4.0 |
-   | Desde ~2200, opción «máxima fidelidad» | **Toby 2** (Windows y Linux) | El más fiel, sobre todo en clásicas, pero ~1,5 s por posición en CPU y 1 GB |
-   | ~2000–2200 | DSC-79M (medido el 2026-12-01) | DSC gana desde ~1300 de blitz en chess.com |
+   | Nivel del bot o gemelo (en escala de Maia/Lichess) | Modelo                                   | Por qué                                                                                |
+   | -------------------------------------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------- |
+   | Hasta ~2000                                        | **Maia 3 79M** (5M si no está instalada) | Empata con Toby en amateurs, ~0,25 s por posición, todas las plataformas               |
+   | Desde ~2200                                        | **DSC-79M**                              | Supera a las dos Maias en todos los maestros, ~0,12 s, macOS incluido, pesos CC BY 4.0 |
+   | Desde ~2200, opción «máxima fidelidad»             | **Toby 2** (Windows y Linux)             | El más fiel, sobre todo en clásicas, pero ~1,5 s por posición en CPU y 1 GB            |
+   | ~2000–2200                                         | DSC-79M (medido el 2026-12-01)           | DSC gana desde ~1300 de blitz en chess.com                                             |
 
    **Actualización (2026-12-01):** DSC empató o ganó a Maia 79M en todos los niveles medidos (de
    ~1000 a ~3160), con un barrido corto de su rating. Si eso se confirma, **DSC podría ser el modelo
@@ -369,19 +370,17 @@ Los pesos de 79M son 316 MB más (23M: 92 MB) y reusan el mismo entorno. Con 79M
    rating, ligas de bots), porque predecir bien no garantiza que el bot tenga la fuerza pedida.
 
    **Fuerza como bot (duelo del 2026-12-01, `src-tauri/src/model_duel.rs`):**
-
    - DSC-79M contra Maia 3 5M al mismo rating, ambos muestreando como los bots del catálogo
      (temperatura y top-p de `sampling`), sin Stockfish.
    - 40 partidas por rating.
    - Resultados en `G:\Ajedrez ssd2\Onyx\Experimentos\Duelo modelos`.
 
    | Rating pedido | Puntuación de DSC | Diferencia (IC 95 %) |
-   | --- | --- | --- |
-   | 1200 | 35,0 % | −108 (−231 a −6) |
-   | 1600 | 55,0 % | +35 (−66 a +142) |
-   | 2000 | 70,0 % | +147 (+49 a +276) |
-   | 2400 | 83,8 % | +285 (+197 a +422) |
-
+   | ------------- | ----------------- | -------------------- |
+   | 1200          | 35,0 %            | −108 (−231 a −6)     |
+   | 1600          | 55,0 %            | +35 (−66 a +142)     |
+   | 2000          | 70,0 %            | +147 (+49 a +276)    |
+   | 2400          | 83,8 %            | +285 (+197 a +422)   |
    - **La escala de DSC está «estirada» respecto a la de Maia:** con el mismo rating pedido es más
      débil abajo y bastante más fuerte arriba. Un bot con DSC necesita su propia tabla de
      calibración (rating pedido → fuerza real), como la que ya tiene el filtro de Stockfish (I-48).
@@ -515,17 +514,19 @@ ventanas emergentes:
 
 ## 4. Anotadas, sin validar
 
-| ID | Idea | Origen | Esfuerzo |
-| --- | --- | --- | --- |
-| I-74 | Adivina la jugada en el medio juego: en estudios o partidas analizadas, sin notación, se para solo en jugadas únicas o momentos clave. Variante «contra la IA»: Maia o el gemelo dejan fijada su predicción antes que tú | ChessRocket, Kibitz de Vidit | M |
-| I-75 | Panel «Hoy»: sesión diaria corta con datos reales; sin datos no hay panel | ChessRocket, Kibitz de avienu | M |
-| I-76 | Olvidar una jugada del repertorio en una partida real cuenta como fallo («Again») en FSRS | Out of Book | S |
-| I-77 | Pistas CCT en táctica: jaques, capturas, amenazas | ChessRocket | S |
-| I-78 | Radar de seguridad, solo si se enlaza con la fuga «Pieza colgada» | ChessRocket | S |
-| I-79 | Puzzles de tu repertorio (requiere añadir las etiquetas de apertura a la tabla de puzzles) | ChessRocket | M |
-| I-80 | Táctica a ciegas «visible pero congelada» y plantilla de mates escalonados | ChessRocket | S |
+| ID   | Idea                                                                                                                                                                                                                     | Origen                                               | Esfuerzo |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------- | -------- |
+| I-74 | Adivina la jugada en el medio juego: en estudios o partidas analizadas, sin notación, se para solo en jugadas únicas o momentos clave. Variante «contra la IA»: Maia o el gemelo dejan fijada su predicción antes que tú | ChessRocket, Kibitz de Vidit                         | M        |
+| I-75 | Panel «Hoy»: sesión diaria corta con datos reales; sin datos no hay panel                                                                                                                                                | ChessRocket, Kibitz de avienu                        | M        |
+| I-76 | Olvidar una jugada del repertorio en una partida real cuenta como fallo («Again») en FSRS                                                                                                                                | Out of Book                                          | S        |
+| I-77 | Pistas CCT en táctica: jaques, capturas, amenazas                                                                                                                                                                        | ChessRocket                                          | S        |
+| I-78 | Radar de seguridad, solo si se enlaza con la fuga «Pieza colgada»                                                                                                                                                        | ChessRocket                                          | S        |
+| I-79 | Puzzles de tu repertorio (requiere añadir las etiquetas de apertura a la tabla de puzzles)                                                                                                                               | ChessRocket                                          | M        |
+| I-80 | Táctica a ciegas «visible pero congelada» y plantilla de mates escalonados                                                                                                                                               | ChessRocket                                          | S        |
+| I-86 | Nivel de juego estimado a partir de las jugadas con DSC (ficha de jugador, rendimiento por partida, rating del gemelo); amplía I-16. Resumen para retomarla: `docs/rating-from-moves-idea.es.md`                         | Publicaciones de DSC y Toby (XPAR, nivel por torneo) | M        |
 
 **Descartadas:**
+
 - niveles o progresión lineal;
 - Tempo, porque contamina el Elo de táctica;
 - modos que ya existen (Rocket, Survival, Ascent);

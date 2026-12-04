@@ -56,37 +56,73 @@ function FindingRow({
 /**
  * "How to play against them" (I-32): with White and with Black, where the rival scores below
  * what the ratings predict, plus structures, kinds of game and, with an engine analysis, phases.
+ * On the user's own card the same reading becomes their own strengths and weaknesses.
  */
-export default function HowToPlaySection({ data, name }: { data: HowToPlay; name: string }) {
+export default function HowToPlaySection({
+  data,
+  name,
+  isSelf = false,
+}: {
+  data: HowToPlay;
+  name: string;
+  isSelf?: boolean;
+}) {
   const { t } = useTranslation();
-  const verdictText = {
-    targets: t(
-      "Preparation.HowTo.Targets",
-      "These are the places where {{name}} has scored below what the ratings predicted. Steering the game there is a reasonable plan, not a guarantee.",
-      { name },
-    ),
-    playYourRepertoire: t(
-      "Preparation.HowTo.PlayYourRepertoire",
-      "Nothing clearly below par in these games: no line, structure or phase stands out. Play your repertoire.",
-    ),
-    tooFewGames: t(
-      "Preparation.HowTo.TooFew",
-      "Too few games for a verdict ({{count}}). Add more games of this player or widen the filters.",
-      { count: data.games },
-    ),
-  }[data.verdict];
+  const verdictText = isSelf
+    ? {
+        targets: t(
+          "Preparation.HowTo.TargetsSelf",
+          "These are the places where you have scored below what the ratings predicted: good candidates to study, or to steer away from in your repertoire.",
+        ),
+        playYourRepertoire: t(
+          "Preparation.HowTo.PlayYourRepertoireSelf",
+          "Nothing clearly below par in these games: no line, structure or phase stands out.",
+        ),
+        tooFewGames: t(
+          "Preparation.HowTo.TooFewSelf",
+          "Too few games for a verdict ({{count}}). Add more of your games or widen the filters.",
+          { count: data.games },
+        ),
+      }[data.verdict]
+    : {
+        targets: t(
+          "Preparation.HowTo.Targets",
+          "These are the places where {{name}} has scored below what the ratings predicted. Steering the game there is a reasonable plan, not a guarantee.",
+          { name },
+        ),
+        playYourRepertoire: t(
+          "Preparation.HowTo.PlayYourRepertoire",
+          "Nothing clearly below par in these games: no line, structure or phase stands out. Play your repertoire.",
+        ),
+        tooFewGames: t(
+          "Preparation.HowTo.TooFew",
+          "Too few games for a verdict ({{count}}). Add more games of this player or widen the filters.",
+          { count: data.games },
+        ),
+      }[data.verdict];
 
   return (
     <Stack gap="md">
       <SectionHeader
         icon={<IconTarget size={18} />}
-        title={t("Preparation.HowTo.Title", "How to play against {{name}}", { name })}
-        description={t(
-          "Preparation.HowTo.Description",
-          "Lines, structures and kinds of game where the score is at least 5 points below the one the ratings predict, with at least 10 rated games.",
-        )}
+        title={
+          isSelf
+            ? t("Preparation.HowTo.TitleSelf", "Your strengths and weaknesses")
+            : t("Preparation.HowTo.Title", "How to play against {{name}}", { name })
+        }
+        description={
+          isSelf
+            ? t(
+                "Preparation.HowTo.DescriptionSelf",
+                "Openings where your score is at least 5 points below or above the one the ratings predict, and structures and kinds of game where it is below, with at least 10 rated games.",
+              )
+            : t(
+                "Preparation.HowTo.Description",
+                "Lines, structures and kinds of game where the score is at least 5 points below the one the ratings predict, with at least 10 rated games.",
+              )
+        }
       />
-      <SuggestionNote games={data.games} />
+      <SuggestionNote games={data.games} isSelf={isSelf} />
 
       <Paper withBorder radius="md" p="md">
         <Group gap="sm" wrap="nowrap" align="flex-start">
@@ -115,10 +151,14 @@ export default function HowToPlaySection({ data, name }: { data: HowToPlay; name
             <Paper key={color} withBorder radius="md" p="md">
               <Group justify="space-between" mb="xs">
                 <Text fw={700}>
-                  {t("Preparation.HowTo.WhenColor", "When {{name}} has {{color}}", {
-                    name,
-                    color: colorName(color, t).toLowerCase(),
-                  })}
+                  {isSelf
+                    ? t("Preparation.HowTo.WhenColorSelf", "With {{color}}", {
+                        color: colorName(color, t).toLowerCase(),
+                      })
+                    : t("Preparation.HowTo.WhenColor", "When {{name}} has {{color}}", {
+                        name,
+                        color: colorName(color, t).toLowerCase(),
+                      })}
                 </Text>
                 <Sample bucket={data.byColor[color]} />
               </Group>
@@ -142,7 +182,9 @@ export default function HowToPlaySection({ data, name }: { data: HowToPlay; name
                   ))}
                   {strong.length > 0 && (
                     <Text size="xs" c="dimmed" mt="xs">
-                      {t("Preparation.HowTo.Avoid", "Better avoided (above par):")}
+                      {isSelf
+                        ? t("Preparation.HowTo.Strengths", "Your strengths (above par):")
+                        : t("Preparation.HowTo.Avoid", "Better avoided (above par):")}
                     </Text>
                   )}
                   {strong.map((item) => (

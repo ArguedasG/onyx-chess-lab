@@ -5,6 +5,10 @@ export type BotPlayStyleId = "rematador" | "salvaje" | "guardian" | "acechador" 
 /** Opening personalities. */
 export type BotOpeningStyleId = "aventurero" | "esgrimista" | "practico" | "clasico";
 
+/** Lowest and highest level of the catalog ladder. */
+export const BOT_MIN_ELO = 800;
+export const BOT_MAX_ELO = 3000;
+
 export type BotCatalogSpec = {
     id: string;
     name: string;
@@ -19,8 +23,8 @@ export type BotCatalogSpec = {
 
 /**
  * The catalog bots added in Phase 9.1, on top of the 15 original ones. Ladder: 800, 900, 1000,
- * then every 50 up to 2800 (above 2400, Maia 2400 with the strength filter), two or three bots per
- * rating between 1300 and 2400.
+ * then every 50 up to 3000 (above 2400, DSC at its calibrated rating or Maia 2400 with the strength
+ * filter), two or three bots per rating between 1300 and 2400.
  */
 export const BOT_CATALOG_SPECS: readonly BotCatalogSpec[] = [
     // One bot for each rating the original catalog did not have.
@@ -287,6 +291,51 @@ export const BOT_CATALOG_SPECS: readonly BotCatalogSpec[] = [
         vsE4: "sveshnikov",
         vsD4: "kings-indian",
         vsFlank: "flank-g6",
+    },
+    // Above 2800 (2026-12-03): DSC at its calibrated rating, or Maia 2400 with a narrower filter.
+    {
+        id: "alonso",
+        name: "Alonso",
+        elo: 2850,
+        play: "rematador",
+        opening: "clasico",
+        white: "queens-gambit",
+        vsE4: "berlin",
+        vsD4: "nimzo",
+        vsFlank: "flank-nf6",
+    },
+    {
+        id: "bianca",
+        name: "Bianca",
+        elo: 2900,
+        play: "guardian",
+        opening: "clasico",
+        white: "catalan",
+        vsE4: "caro-kann",
+        vsD4: "semi-slav",
+        vsFlank: "flank-e5",
+    },
+    {
+        id: "cristobal",
+        name: "Cristóbal",
+        elo: 2950,
+        play: "salvaje",
+        opening: "esgrimista",
+        white: "ruy",
+        vsE4: "najdorf",
+        vsD4: "grunfeld",
+        vsFlank: "flank-c5",
+    },
+    {
+        id: "dalia",
+        name: "Dalia",
+        elo: 3000,
+        play: "equilibrista",
+        opening: "esgrimista",
+        white: "english",
+        vsE4: "ruy-defense",
+        vsD4: "nimzo",
+        vsFlank: "flank-nf6",
     },
     // A second bot for each rating from 1300 to 2400.
     {

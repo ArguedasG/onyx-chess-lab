@@ -17,7 +17,23 @@ pub const PURE_MAIA_MAX_ELO: u32 = 2400;
 /// of 2026-10-18 against Maia 2400 (30 games per margin): 400 cp ~+150, 200 cp ~+240, 150 cp
 /// ~+380, 130 cp ~+460, 80 cp ~+585. Every move is filtered above 2400: filtering only part of
 /// them (up to 2600 until 2026-10-23) left 2450-2550 no stronger than Maia 2400 (40 games each).
-const MARGINS: [(u32, f32); 4] = [(2450, 400.0), (2600, 220.0), (2700, 175.0), (2800, 140.0)];
+/// Above 2800 (2026-12-03, against the 2800 bot, 13-29 games per margin: 110 cp +0, 100 cp +191,
+/// 97 cp +176, 80 cp +354; linear fit, ~6 Elo per cp): 2900 → 114, 3000 → 97.
+const MARGINS: [(u32, f32); 6] = [
+    (2450, 400.0),
+    (2600, 220.0),
+    (2700, 175.0),
+    (2800, 140.0),
+    (2900, 114.0),
+    (3000, 97.0),
+];
+/// Up to this level a DSC bot needs no filter: its rating alone keeps it at its level (it stops
+/// getting stronger near 2550, the rating of the 2800 bot).
+pub const DSC_PURE_MAX_ELO: u32 = 2800;
+/// Filter margin of a DSC bot above 2800, at its top rating (2026-12-03, against the 2800 bot,
+/// 13-16 games per margin: 140 cp +76, 137 cp +141, 120 cp +221, 119 cp +265, 100 cp +280, 80 cp
+/// +432; linear fit, ~5.2 Elo per cp).
+const DSC_MARGINS: [(u32, f32); 4] = [(2850, 152.0), (2900, 142.0), (2950, 132.0), (3000, 123.0)];
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct StrengthPlan {
@@ -37,18 +53,18 @@ fn fraction(value: u32, from: u32, to: u32) -> f32 {
     ((value as f32 - from as f32) / (to as f32 - from as f32)).clamp(0.0, 1.0)
 }
 
-fn margin_at(elo: u32) -> f32 {
-    let (first_elo, first_margin) = MARGINS[0];
+fn margin_at(elo: u32, margins: &[(u32, f32)]) -> f32 {
+    let (first_elo, first_margin) = margins[0];
     if elo <= first_elo {
         return first_margin;
     }
-    for pair in MARGINS.windows(2) {
+    for pair in margins.windows(2) {
         let ((from, from_margin), (to, to_margin)) = (pair[0], pair[1]);
         if elo <= to {
             return from_margin + (to_margin - from_margin) * fraction(elo, from, to);
         }
     }
-    MARGINS[MARGINS.len() - 1].1
+    margins[margins.len() - 1].1
 }
 
 pub fn strength_plan(elo: u32) -> StrengthPlan {
@@ -65,19 +81,27 @@ pub fn strength_plan(elo: u32) -> StrengthPlan {
     StrengthPlan {
         maia_elo: PURE_MAIA_MAX_ELO,
         filter_probability: 1.0,
-        margin_cp: margin_at(elo).round() as i32,
+        margin_cp: margin_at(elo, &MARGINS).round() as i32,
         verify_ms: (150.0 + 200.0 * top).round() as u32,
         temperature_scale: 1.0 - 0.15 * top,
     }
 }
 
 /// The plan of a bot of level `elo`. A DSC bot is asked for its calibrated rating (`botModel.ts`
-/// sets it in the engine options) and plays without the filter: above 2400, DSC's own strength
-/// replaces it. It keeps the sampling of the level and the verification time of its style.
+/// sets it in the engine options) and plays without the filter up to 2800: from 2400 to 2800,
+/// DSC's own strength replaces it. Above 2800 DSC stays at its top rating and the filter, with its
+/// own margins, adds the rest. It keeps the sampling of the level and the verification time.
 pub fn bot_strength_plan(elo: u32, dsc: bool) -> StrengthPlan {
     let plan = strength_plan(elo);
     if !dsc {
         return plan;
+    }
+    if elo > DSC_PURE_MAX_ELO {
+        return StrengthPlan {
+            filter_probability: 1.0,
+            margin_cp: margin_at(elo, &DSC_MARGINS).round() as i32,
+            ..plan
+        };
     }
     StrengthPlan {
         filter_probability: 0.0,
@@ -152,6 +176,22 @@ mod tests {
     }
 
     #[test]
+    fn above_2800_both_models_use_a_narrower_filter() {
+        let dsc: Vec<i32> = [2850, 2900, 2950, 3000, 3100]
+            .into_iter()
+            .map(|elo| {
+                let plan = bot_strength_plan(elo, true);
+                assert_eq!(plan.filter_probability, 1.0);
+                plan.margin_cp
+            })
+            .collect();
+        assert_eq!(dsc, [152, 142, 132, 123, 123]);
+        assert_eq!(strength_plan(2900).margin_cp, 114);
+        assert_eq!(strength_plan(3000).margin_cp, 97);
+        assert_eq!(strength_plan(3000).verify_ms, strength_plan(2800).verify_ms);
+    }
+
+    #[test]
     fn pure_maia_up_to_2400_and_maia_2400_with_a_filter_above() {
         for elo in [800, 1500, 2000, 2400] {
             let plan = strength_plan(elo);
@@ -167,7 +207,7 @@ mod tests {
                 plan.margin_cp
             })
             .collect();
-        assert_eq!(margins, [400, 340, 280, 220, 175, 158, 140, 140]);
+        assert_eq!(margins, [400, 340, 280, 220, 175, 158, 140, 114]);
         assert_eq!(strength_plan(2450).filter_probability, 1.0);
         assert_eq!(strength_plan(2800).verify_ms, 350);
     }

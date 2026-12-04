@@ -113,7 +113,7 @@ export default function PuzzleCandidates({
 }) {
   const { t } = useTranslation();
   const engines = useAtomValue(enginesAtom);
-  const maia = useMemo(() => preferredMaia(engines, { requireLoaded: true }), [engines]);
+  const maia = useMemo(() => preferredMaia(engines), [engines]);
   const stockfish = useMemo(() => findObjectiveEngine(engines), [engines]);
   const fen = useMemo(() => playUci(puzzle.fen, puzzle.moves[0])?.fen ?? null, [puzzle]);
   const [options, setOptions] = useState<Option[] | null>(null);

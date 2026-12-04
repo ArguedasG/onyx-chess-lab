@@ -4,8 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { commands, events, type GameMove, type ScoreValue } from "@/bindings";
 import { positionFromFen } from "@/utils/chessops";
-import { type Engine, getBestMovesOnce, type LocalEngine } from "@/utils/engines";
-import { isMaiaEngine } from "@/utils/humanBots";
+import { getBestMovesOnce, type LocalEngine } from "@/utils/engines";
 import {
   applyCheck,
   engineVerdict,
@@ -31,17 +30,7 @@ const LIGHT_ENGINE_OPTIONS = [
   { name: "MultiPV", value: "1" },
 ];
 
-/** Stockfish (or another objective local engine) for the checks; never Maia. */
-export function findObjectiveEngine(engines: Engine[] | null | undefined): LocalEngine | null {
-  const local = (engines ?? []).filter(
-    (engine): engine is LocalEngine =>
-      engine.type === "local" &&
-      Boolean(engine.path) &&
-      Boolean(engine.loaded) &&
-      !isMaiaEngine(engine),
-  );
-  return local.find((engine) => /stockfish/i.test(engine.name)) ?? local[0] ?? null;
-}
+export { findObjectiveEngine } from "@/utils/maiaChoice";
 
 function pieceCount(fen: string) {
   return positionFromFen(fen)[0]?.board.occupied.size() ?? 99;

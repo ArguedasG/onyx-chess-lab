@@ -56,6 +56,7 @@ describe("the human model of a catalog bot", () => {
         expect(dscBotRating(400)).toBe(low);
         expect(dscBotRating(1400)).toBeGreaterThan(dscBotRating(1200));
         expect(dscBotRating(1400)).toBeLessThan(dscBotRating(1600));
+        // Above 2800 DSC stays at its top rating; the filter does the rest.
         expect(dscBotRating(3000)).toBe(dscBotRating(2800));
         expect(botModelRating("maia3", 1730)).toBe(1730);
     });

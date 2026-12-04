@@ -769,9 +769,12 @@ export default function TacticsDashboardV2Page() {
             >
               {trainingT("Training.Tactics.Stats.Button", "Statistics")}
             </Button>
-            <Group grow>
+            {/* The two buttons share the width; the delete icon keeps only its own size. */}
+            <Group gap="xs" wrap="nowrap">
               <Button
                 variant="default"
+                px="sm"
+                style={{ flex: 1, minWidth: 0 }}
                 leftSection={<IconEye size={16} />}
                 onClick={() => review(set.id)}
               >
@@ -780,6 +783,8 @@ export default function TacticsDashboardV2Page() {
               </Button>
               <Button
                 variant="default"
+                px="sm"
+                style={{ flex: 1, minWidth: 0 }}
                 leftSection={<IconSettings size={16} />}
                 onClick={() => editSet(set)}
               >

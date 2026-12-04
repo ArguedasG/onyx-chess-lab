@@ -1,4 +1,10 @@
-import type { BotCatalogSpec, BotOpeningStyleId, BotPlayStyleId } from "./botCatalogSpecs";
+import {
+    BOT_MAX_ELO,
+    BOT_MIN_ELO,
+    type BotCatalogSpec,
+    type BotOpeningStyleId,
+    type BotPlayStyleId,
+} from "./botCatalogSpecs";
 import type { BotOpeningFamilyId } from "./botOpenings";
 
 /**
@@ -132,7 +138,7 @@ export function generatedPlayerSpec(seed: number, elo: number): BotCatalogSpec {
     return {
         id: generatedPlayerId(seed, elo),
         name: `${pick(next, FIRST_NAMES)} ${pick(next, SURNAME_INITIALS.split(""))}.`,
-        elo: Math.max(800, Math.min(2800, Math.round(elo / 50) * 50)),
+        elo: Math.max(BOT_MIN_ELO, Math.min(BOT_MAX_ELO, Math.round(elo / 50) * 50)),
         play: pick(next, PLAY_STYLES),
         opening,
         white: pick(next, families.white),

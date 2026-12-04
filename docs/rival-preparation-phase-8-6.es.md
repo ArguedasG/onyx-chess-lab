@@ -13,8 +13,9 @@ buscador de sorpresas **contra un rival concreto y desde su ficha**.
   Contra mi repertorio y Bot gemelo; abajo, **Líneas contra este rival**, **Sorpresas contra este
   rival** y **Exportar preparación (PGN)**.
 - **Ficha propia (tipo «Yo» o cuentas):** las mismas herramientas apuntadas a las partidas propias
-  (sin «Cómo jugarle»): repertorio contra realidad, dónde suelo equivocarme, estructuras y el
-  generador desde cualquier posición del árbol propio.
+  : «Cómo jugarle» se lee como **Fortalezas y debilidades** (a pedido de un usuario: los mismos cálculos, que ya miran desde el jugador de la ficha), repertorio contra
+  realidad, dónde suelo equivocarme, estructuras y el generador desde cualquier posición del árbol
+  propio. Entrenamiento → Prioridades enlaza a esa sección.
 
 Los filtros de la ficha (ritmo, periodo, color) se aplican también aquí, y hay uno nuevo para toda
 la ficha: **últimas N partidas** (20, 50, 100, 200 o 500), que pedía la definición de 8.6.

@@ -21,7 +21,12 @@ import { useAtomValue } from "jotai";
 import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { humanBotHistoryAtom } from "@/state/atoms";
-import type { BotOpeningStyleId, BotPlayStyleId } from "@/utils/botCatalogSpecs";
+import {
+  BOT_MAX_ELO,
+  BOT_MIN_ELO,
+  type BotOpeningStyleId,
+  type BotPlayStyleId,
+} from "@/utils/botCatalogSpecs";
 import { BOT_OPENING_FAMILIES, type BotOpeningFamilyId } from "@/utils/botOpenings";
 import { botRatingAt, rhythmOfClock, type ClockSetting } from "@/utils/botRating";
 import { formatChessPoints, getHumanBotScore } from "@/utils/humanBotHistory";
@@ -54,8 +59,8 @@ export const PLAY_COLORS: Record<BotPlayStyleId, string> = {
   acechador: "violet",
   equilibrista: "gray",
 };
-const MIN_ELO = 800;
-const MAX_ELO = 2800;
+const MIN_ELO = BOT_MIN_ELO;
+const MAX_ELO = BOT_MAX_ELO;
 
 export function usePersonalityLabels() {
   const { t } = useTranslation();

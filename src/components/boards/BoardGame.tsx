@@ -1213,7 +1213,9 @@ function BoardGame({ generatorMode = false }: { generatorMode?: boolean }) {
           ([key]) =>
             key !== "HumanBotConfigVersion" &&
             !key.startsWith("WhiteBot") &&
-            !key.startsWith("BlackBot"),
+            !key.startsWith("BlackBot") &&
+            !key.startsWith("WhiteTwin") &&
+            !key.startsWith("BlackTwin"),
         ),
       );
       const humanBotHeaders: Record<string, string> = {};
@@ -1262,6 +1264,8 @@ function BoardGame({ generatorMode = false }: { generatorMode?: boolean }) {
       }
 
       const newHeaders: Partial<GameHeaders> = {
+        // A rematch starts from the finished game's headers: its result must not carry over.
+        result: "*",
         white: state.whitePlayer,
         black: state.blackPlayer,
         white_elo:

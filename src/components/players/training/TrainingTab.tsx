@@ -72,6 +72,7 @@ export default function TrainingTab({
   engine,
   onOpenGameAt,
   onShowOpenings,
+  onShowStrengths,
 }: {
   owner: string;
   name: string;
@@ -80,6 +81,7 @@ export default function TrainingTab({
   engine: PlayerEngineAnalysis | null;
   onOpenGameAt: (databasePath: string, gameId: number, ply: number | null) => void;
   onShowOpenings: () => void;
+  onShowStrengths: () => void;
 }) {
   const { t } = useTranslation();
   const [section, setSection] = useAtom(sectionAtom);
@@ -171,6 +173,7 @@ export default function TrainingTab({
               },
               showLeaks: () => setSection("leaks"),
               showOpenings: onShowOpenings,
+              showStrengths: onShowStrengths,
             }}
           />
         ) : section === "practice" ? (

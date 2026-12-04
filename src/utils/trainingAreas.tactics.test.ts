@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { getTacticsSetStatistics } from "./tacticsStatistics";
-import { type TacticsSet, type TacticsState } from "./trainingAreas";
+import {
+    persistedTrainingAreasSchema,
+    repairTacticsCycles,
+    createEmptyTrainingAreas,
+    type TacticsSet,
+    type TacticsState,
+} from "./trainingAreas";
 
 const set: TacticsSet = {
     id: "set-1",
@@ -180,5 +186,62 @@ describe("tactics set statistics", () => {
             accuracyPercent: null,
         });
         expect(getTacticsSetStatistics(state, "missing")).toBeNull();
+    });
+});
+
+describe("repairTacticsCycles", () => {
+    const summary = (number: number, id: string) => ({
+        id,
+        number,
+        exerciseCount: 3,
+        completedCount: 3,
+        failures: 1,
+        timeMs: 9_000,
+        completedAt: "2026-09-10T12:00:00.000Z",
+    });
+    const active = (number: number) => ({
+        number,
+        queue: [0, 1, 2],
+        position: 0,
+        failedIndexes: [],
+        failures: 0,
+        timeMs: 0,
+    });
+
+    it("closes an active cycle that was already finished and drops its repeated summaries", () => {
+        const repaired = repairTacticsCycles({
+            ...set.progress,
+            activeCycle: active(2),
+            cycles: [summary(1, "a"), summary(2, "b"), summary(2, "c"), summary(2, "d")],
+        });
+        expect(repaired.activeCycle).toBeNull();
+        expect(repaired.cycles.map((cycle) => cycle.id)).toEqual(["a", "b"]);
+    });
+
+    it("keeps a cycle in progress untouched", () => {
+        const progress = { ...set.progress, activeCycle: active(2), cycles: [summary(1, "a")] };
+        expect(repairTacticsCycles(progress)).toBe(progress);
+    });
+
+    it("repairs saved state when it is loaded", () => {
+        const empty = createEmptyTrainingAreas();
+        const parsed = persistedTrainingAreasSchema.parse({
+            ...empty,
+            tactics: {
+                ...empty.tactics,
+                sets: {
+                    [set.id]: {
+                        ...set,
+                        progress: {
+                            ...set.progress,
+                            activeCycle: active(1),
+                            cycles: [summary(1, "a"), summary(1, "b")],
+                        },
+                    },
+                },
+            },
+        });
+        expect(parsed.tactics.sets[set.id].progress.activeCycle).toBeNull();
+        expect(parsed.tactics.sets[set.id].progress.cycles).toHaveLength(1);
     });
 });

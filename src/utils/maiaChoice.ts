@@ -41,10 +41,33 @@ export function maiaEnginesByPreference(
         .map(({ engine }) => engine);
 }
 
-/** The Maia the app uses when nobody chose one: the managed installation when there is one. */
+/**
+ * The Maia the app uses when nobody chose one: the managed installation when there is one.
+ *
+ * `loaded` only says whether an engine runs in the analysis panel. Turning Maia off there (it
+ * gives no analysis) must not make it "not installed" for bots or training, so features that
+ * play with Maia leave `requireLoaded` off.
+ */
 export function preferredMaia(
     engines: readonly Engine[] | null | undefined,
     options: { requireLoaded?: boolean; includeDsc?: boolean } = {},
 ): LocalEngine | null {
     return maiaEnginesByPreference(engines, options)[0] ?? null;
+}
+
+/**
+ * Stockfish (or another objective local engine) for checks and the best defense; never Maia or
+ * DSC. An engine switched on in the analysis panel comes first, but one switched off still counts:
+ * that switch is about the panel, not about whether the engine is installed.
+ */
+export function findObjectiveEngine(
+    engines: readonly Engine[] | null | undefined,
+): LocalEngine | null {
+    const local = (engines ?? []).filter(
+        (engine): engine is LocalEngine =>
+            engine.type === "local" && Boolean(engine.path) && !isMaiaEngine(engine),
+    );
+    const pick = (candidates: LocalEngine[]) =>
+        candidates.find((engine) => /stockfish/i.test(engine.name)) ?? candidates[0] ?? null;
+    return pick(local.filter((engine) => Boolean(engine.loaded))) ?? pick(local);
 }

@@ -217,7 +217,16 @@ export default function TacticsSessionV2Page() {
   );
 
   useEffect(() => {
-    if (!set || !isWoodpecker || set.progress.activeCycle || cycleQueue.length === 0) return;
+    // Once the cycle is finished it stays closed until the student starts the next one.
+    if (
+      !set ||
+      !isWoodpecker ||
+      finishedSummary ||
+      set.progress.activeCycle ||
+      cycleQueue.length === 0
+    ) {
+      return;
+    }
     const activeCycle: TacticsActiveCycle = {
       number: cycleNumber,
       queue: cycleQueue,
@@ -236,6 +245,7 @@ export default function TacticsSessionV2Page() {
     cycleQueue,
     failedIndexes,
     failures,
+    finishedSummary,
     isWoodpecker,
     set,
     setAreas,

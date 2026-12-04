@@ -31,6 +31,8 @@ export type DiagnosisActions = {
   practice: (kind: "conversion" | "defense") => void;
   showLeaks: () => void;
   showOpenings: () => void;
+  /** Every opening, structure and kind of game above or below par (Preparation tab). */
+  showStrengths: () => void;
 };
 
 /**
@@ -194,6 +196,17 @@ export default function DiagnosisSection({
           "Diagnosis.Description",
           "What to train first, each item with its evidence and a concrete step. The order is fixed: first the costliest leak and the weak phases the engine measured, then conversion and defense, then results without the engine (openings and time controls).",
         )}
+        right={
+          <Button
+            variant="light"
+            size="xs"
+            rightSection={<IconArrowRight size={14} />}
+            style={{ flexShrink: 0 }}
+            onClick={actions.showStrengths}
+          >
+            {t("Diagnosis.ShowStrengths", "All strengths and weaknesses")}
+          </Button>
+        }
       />
       {diagnosis.analyzedGames === 0 && (
         <Paper withBorder radius="md" p="md" style={{ borderStyle: "dashed" }}>

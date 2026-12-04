@@ -4,8 +4,13 @@
 //! A score near 50 % means the tested model, at the rating it was given, plays like the bot of that
 //! level; otherwise the Elo difference is the correction a bot built on it would need.
 //!
-//! - `ONYX_DUEL_KIND`: `dsc` or `maia`; `ONYX_DUEL_PATH`: the tested engine (a DSC executable or a
-//!   Maia 3 launcher such as `maia3-79m.exe`), `ONYX_DUEL_ARGS` its arguments separated by `|`.
+//! - `ONYX_DUEL_KIND`: `dsc`, `maia` or `bot`; `ONYX_DUEL_PATH`: the tested engine (a DSC
+//!   executable or a Maia 3 launcher such as `maia3-79m.exe`; for `bot`, the Maia 3 5M launcher),
+//!   `ONYX_DUEL_ARGS` its arguments separated by `|`. A `bot` is the catalog bot of the level with
+//!   another filter margin: its "rating" in `ONYX_DUEL_ELOS` is the margin in cp (`3000@80`).
+//!   `dscbot`: the same with DSC (`ONYX_DUEL_PATH`) at `ONYX_DUEL_BOT_ELO` (2550) instead of Maia.
+//! - `ONYX_DUEL_REF`: the level of the reference bot when it is not the tested level, to measure
+//!   levels above the catalog's top (`2800` against `3000@2720`). Each side samples like its level.
 //! - `ONYX_MAIA_PATH`: the Maia 3 5M launcher (the reference). `HF_HOME` if the weights are elsewhere.
 //!   `ONYX_STOCKFISH_PATH` for levels above 2400.
 //! - `ONYX_DUEL_ELOS` (`1200|1600|2000|2400`): bot levels, each one optionally with the tested
@@ -35,7 +40,7 @@ use crate::{
     bot_candidates::{
         policy_launch, top_candidates, verify_candidates, wait_for_maia_move, MaiaCandidate,
     },
-    bot_strength::{filtered_probabilities, strength_plan, PURE_MAIA_MAX_ELO},
+    bot_strength::{filtered_probabilities, strength_plan, StrengthPlan, PURE_MAIA_MAX_ELO},
     bot_style::{LIKELY_MASS, LIKELY_MAX},
     engine::{BaseEngine, GoMode},
 };
@@ -57,6 +62,9 @@ struct DuelGame {
     reason: String,
     plies: u32,
     pgn: String,
+    /// The reference bot's level (0: the same as `elo`).
+    #[serde(default)]
+    reference: u32,
 }
 
 fn env_or<T: std::str::FromStr>(name: &str, default: T) -> T {
@@ -192,6 +200,8 @@ impl Model {
                         if result.is_empty() {
                             result.push((best.split_whitespace().next().unwrap().to_string(), 1.0));
                         }
+                        // DSC may list them from least to most likely: the filter takes the first ones.
+                        result.sort_by(|a: &(String, f32), b| b.1.total_cmp(&a.1));
                         break;
                     }
                     if let Some((uci, tail)) = line
@@ -214,19 +224,87 @@ impl Model {
     }
 }
 
+/// The tested side: a human-move model, or a catalog bot with another filter margin.
+enum Tested {
+    Model(Box<Model>),
+    Bot(Box<Bot>),
+}
+
+impl Tested {
+    async fn policy(
+        &mut self,
+        moves: &[String],
+        level: u32,
+        tested_elo: u32,
+        opponent: u32,
+    ) -> Vec<(String, f32)> {
+        match self {
+            Tested::Model(model) => model.policy(moves, tested_elo, opponent).await,
+            Tested::Bot(bot) => {
+                let plan = StrengthPlan {
+                    margin_cp: tested_elo as i32,
+                    ..strength_plan(level)
+                };
+                bot.policy_with(moves, plan, opponent).await
+            }
+        }
+    }
+
+    async fn quit(self) {
+        match self {
+            Tested::Model(model) => (*model).quit().await,
+            Tested::Bot(bot) => (*bot).quit().await,
+        }
+    }
+}
+
 /// The catalog bot of a level, without style: Maia 3 5M, with the Stockfish filter above 2400.
 struct Bot {
     maia: Model,
     stockfish: Option<BaseEngine>,
+    /// The rating asked from the model instead of the plan's (a DSC bot with the filter).
+    model_elo: Option<u32>,
 }
 
 impl Bot {
+    async fn start(maia_path: &Path, stockfish: bool) -> Bot {
+        Bot::with_model(Model::start("maia", maia_path, &[]).await, stockfish, None).await
+    }
+
+    async fn with_model(model: Model, stockfish: bool, model_elo: Option<u32>) -> Bot {
+        let stockfish = match stockfish {
+            true => {
+                let path = std::env::var("ONYX_STOCKFISH_PATH").expect("ONYX_STOCKFISH_PATH");
+                let mut engine = BaseEngine::spawn(PathBuf::from(path), &[]).await.unwrap();
+                engine.init_uci().await.unwrap();
+                engine.set_option("Threads", 1).await.unwrap();
+                engine.set_option("Hash", 64).await.unwrap();
+                Some(engine)
+            }
+            false => None,
+        };
+        Bot {
+            maia: model,
+            stockfish,
+            model_elo,
+        }
+    }
+
     /// The bot's distribution: Maia's, keeping above 2400 only the candidates Stockfish puts within
     /// the level's margin of the best one, as `choose_bot_move` does.
     async fn policy(&mut self, moves: &[String], elo: u32, opponent: u32) -> Vec<(String, f32)> {
-        let plan = strength_plan(elo);
-        let policy = self.maia.policy(moves, plan.maia_elo, opponent).await;
-        if elo <= PURE_MAIA_MAX_ELO || policy.len() < 2 {
+        self.policy_with(moves, strength_plan(elo), opponent).await
+    }
+
+    async fn policy_with(
+        &mut self,
+        moves: &[String],
+        plan: StrengthPlan,
+        opponent: u32,
+    ) -> Vec<(String, f32)> {
+        let elo = self.model_elo.unwrap_or(plan.maia_elo);
+        let policy = self.maia.policy(moves, elo, opponent).await;
+        if plan.filter_probability == 0.0 || policy.len() < 2 {
             return policy;
         }
         let stockfish = self
@@ -261,18 +339,27 @@ impl Bot {
             .map(|(probability, (uci, _))| (uci, probability))
             .collect()
     }
+
+    async fn quit(self) {
+        self.maia.quit().await;
+        if let Some(mut stockfish) = self.stockfish {
+            let _ = stockfish.quit().await;
+        }
+    }
 }
 
 async fn play(
-    tested: &mut Model,
+    tested: &mut Tested,
     reference: &mut Bot,
     elo: u32,
     tested_elo: u32,
+    reference_level: u32,
     game: u32,
 ) -> DuelGame {
-    let tested_white = game % 2 == 0;
+    let tested_white = game.is_multiple_of(2);
     let mut rng = StdRng::seed_from_u64(u64::from(elo) * 1_000 + u64::from(game));
-    let (temperature, top_p) = sampling(elo);
+    let tested_sampling = sampling(elo);
+    let reference_sampling = sampling(reference_level);
     let mut position = Chess::default();
     let mut moves: Vec<String> = Vec::new();
     let mut sans: Vec<String> = Vec::new();
@@ -301,10 +388,20 @@ async fn play(
             break ("1/2-1/2", "ply-limit");
         }
         let tested_turn = (position.turn() == Color::White) == tested_white;
-        let policy = if tested_turn {
-            tested.policy(&moves, tested_elo, elo).await
+        let (policy, (temperature, top_p)) = if tested_turn {
+            let opponent = reference_level;
+            let policy = tested.policy(&moves, elo, tested_elo, opponent).await;
+            (policy, tested_sampling)
         } else {
-            reference.policy(&moves, elo, tested_elo).await
+            // The reference faces the tested model's rating, as in the first duels; with another
+            // reference level, the tested level.
+            let opponent = if reference_level == elo {
+                tested_elo
+            } else {
+                elo
+            };
+            let policy = reference.policy(&moves, reference_level, opponent).await;
+            (policy, reference_sampling)
         };
         // Only legal moves (a model may write castling as the king taking the rook).
         let legal: Vec<(String, f32)> = policy
@@ -349,6 +446,11 @@ async fn play(
         reason: reason.to_string(),
         plies: moves.len() as u32,
         pgn,
+        reference: if reference_level == elo {
+            0
+        } else {
+            reference_level
+        },
     }
 }
 
@@ -366,21 +468,27 @@ fn read_games(file: &Path) -> Vec<DuelGame> {
 }
 
 fn summary(games: &[DuelGame], kind: &str, tag: &str) -> String {
-    let mut by_elo: BTreeMap<(u32, u32), Vec<&DuelGame>> = BTreeMap::new();
+    let mut by_elo: BTreeMap<(u32, u32, u32), Vec<&DuelGame>> = BTreeMap::new();
     for game in games {
+        let reference = if game.reference == 0 {
+            game.elo
+        } else {
+            game.reference
+        };
         by_elo
-            .entry((game.elo, game.tested_elo))
+            .entry((game.elo, game.tested_elo, reference))
             .or_default()
             .push(game);
     }
     let mut text = format!(
         "# Duelo {tag}: {kind} contra el bot del catálogo de cada nivel\n\n\
          El bot es Maia 3 5M a su nivel hasta 2400 y Maia 3 5M 2400 con el filtro de Stockfish por \
-         encima, sin estilo. Diferencia positiva: el modelo juega más fuerte que el bot.\n\n\
-         | Nivel del bot | Rating del modelo | Partidas | Puntuación del modelo | Diferencia de Elo (IC 95 %) | Tablas | Jugadas medias |\n\
-         | --- | --- | --- | --- | --- | --- | --- |\n"
+         encima, sin estilo. Diferencia positiva: el modelo juega más fuerte que el bot de \
+         referencia; nivel medido: el de la referencia más la diferencia.\n\n\
+         | Nivel | Rating del modelo | Referencia | Partidas | Puntuación del modelo | Diferencia de Elo (IC 95 %) | Nivel medido | Tablas | Jugadas medias |\n\
+         | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n"
     );
-    for ((elo, tested_elo), list) in by_elo {
+    for ((elo, tested_elo, reference), list) in by_elo {
         let n = list.len() as f64;
         let scores: Vec<f64> = list.iter().map(|g| f64::from(g.tested_score)).collect();
         let mean = scores.iter().sum::<f64>() / n;
@@ -390,7 +498,7 @@ fn summary(games: &[DuelGame], kind: &str, tag: &str) -> String {
         let plies = list.iter().map(|g| f64::from(g.plies)).sum::<f64>() / n;
         let _ = writeln!(
             text,
-            "| {elo} | {} | {} | {:.1} % | {:+.0} ({:+.0} a {:+.0}) | {draws} | {:.0} |",
+            "| {elo} | {} | {reference} | {} | {:.1} % | {:+.0} ({:+.0} a {:+.0}) | {:.0} | {draws} | {:.0} |",
             if tested_elo == 0 {
                 "—".to_string()
             } else {
@@ -401,6 +509,7 @@ fn summary(games: &[DuelGame], kind: &str, tag: &str) -> String {
             elo_from_score(mean),
             elo_from_score(mean - half),
             elo_from_score(mean + half),
+            f64::from(reference) + elo_from_score(mean),
             plies / 2.0
         );
     }
@@ -436,28 +545,32 @@ async fn model_duel() {
     let file = out.join(format!("games-{tag}.jsonl"));
     let done = read_games(&file);
 
-    let mut tested = Model::start(&kind, &tested_path, &args).await;
-    let stockfish = match levels.iter().any(|(elo, _)| *elo > PURE_MAIA_MAX_ELO) {
-        true => {
-            let path = std::env::var("ONYX_STOCKFISH_PATH").expect("ONYX_STOCKFISH_PATH");
-            let mut engine = BaseEngine::spawn(PathBuf::from(path), &[]).await.unwrap();
-            engine.init_uci().await.unwrap();
-            engine.set_option("Threads", 1).await.unwrap();
-            engine.set_option("Hash", 64).await.unwrap();
-            Some(engine)
+    let reference_level: Option<u32> = std::env::var("ONYX_DUEL_REF")
+        .ok()
+        .and_then(|value| value.trim().parse().ok());
+    let filtered = levels
+        .iter()
+        .any(|(elo, _)| reference_level.unwrap_or(*elo) > PURE_MAIA_MAX_ELO);
+    let mut tested = match kind.as_str() {
+        "bot" => Tested::Bot(Box::new(Bot::start(&tested_path, true).await)),
+        "dscbot" => {
+            let dsc = Model::start("dsc", &tested_path, &args).await;
+            let elo: u32 = env_or("ONYX_DUEL_BOT_ELO", 2550);
+            Tested::Bot(Box::new(Bot::with_model(dsc, true, Some(elo)).await))
         }
-        false => None,
+        _ => Tested::Model(Box::new(Model::start(&kind, &tested_path, &args).await)),
     };
-    let mut reference = Bot {
-        maia: Model::start("maia", &maia_path, &[]).await,
-        stockfish,
-    };
+    let mut reference = Bot::start(&maia_path, filtered).await;
     let started = Instant::now();
     let mut played = 0;
     'all: for &(elo, tested_elo) in &levels {
         for game in 0..games_per_elo {
+            let against = reference_level.unwrap_or(elo);
             if done.iter().any(|g| {
-                g.elo == elo && g.game == game && (g.tested_elo == tested_elo || g.tested_elo == 0)
+                g.elo == elo
+                    && g.game == game
+                    && (g.tested_elo == tested_elo || g.tested_elo == 0)
+                    && (if g.reference == 0 { g.elo } else { g.reference }) == against
             }) {
                 continue;
             }
@@ -465,7 +578,7 @@ async fn model_duel() {
                 println!("time budget reached at {elo}: run the lot again to go on");
                 break 'all;
             }
-            let record = play(&mut tested, &mut reference, elo, tested_elo, game).await;
+            let record = play(&mut tested, &mut reference, elo, tested_elo, against, game).await;
             let mut handle = fs::OpenOptions::new()
                 .create(true)
                 .append(true)
@@ -476,10 +589,7 @@ async fn model_duel() {
         }
     }
     tested.quit().await;
-    reference.maia.quit().await;
-    if let Some(mut stockfish) = reference.stockfish {
-        let _ = stockfish.quit().await;
-    }
+    reference.quit().await;
     println!("{played} games in {:.0} s", started.elapsed().as_secs_f32());
     let text = summary(&read_games(&file), &kind, &tag);
     fs::write(out.join(format!("summary-{tag}.md")), &text).unwrap();

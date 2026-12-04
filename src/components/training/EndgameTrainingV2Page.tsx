@@ -35,8 +35,8 @@ import PendingPgnNotice from "../files/PendingPgnNotice";
 import { positionFromFen } from "@/utils/chessops";
 import { generateBasicMate } from "@/utils/basicMates";
 import { computeEndgameObjective } from "@/utils/endgameObjectives";
-import type { LocalEngine } from "@/utils/engines";
-import { isMaiaEngine, MAIA_ELO_MAX } from "@/utils/humanBots";
+import { MAIA_ELO_MAX } from "@/utils/humanBots";
+import { preferredMaia } from "@/utils/maiaChoice";
 import { launchTrainingPosition } from "@/utils/trainingLaunch";
 import {
   acceptComputedEndgameObjective,
@@ -108,15 +108,9 @@ export default function EndgameTrainingV2Page() {
     [areas.endgames.positions, sets],
   );
 
-  const localEngines = useMemo(
-    () =>
-      (storedEngines ?? []).filter(
-        (engine): engine is LocalEngine =>
-          engine.type === "local" && Boolean(engine.path) && Boolean(engine.loaded),
-      ),
-    [storedEngines],
-  );
-  const maiaEngine = localEngines.find(isMaiaEngine) ?? null;
+  // The managed Maia first, never DSC: the practical opponent plays at Maia's top rating, on
+  // Maia's scale. Switching Maia off in the analysis panel does not uninstall it.
+  const maiaEngine = useMemo(() => preferredMaia(storedEngines), [storedEngines]);
   const stockfishEngine = useMemo(() => findObjectiveEngine(storedEngines), [storedEngines]);
   const selectedEngine = opponentMode === "maia" ? maiaEngine : stockfishEngine;
 

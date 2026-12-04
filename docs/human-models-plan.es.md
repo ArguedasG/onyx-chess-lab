@@ -235,6 +235,27 @@ Este cambio vale por sí solo, aunque no se cambie de modelo, y es lo primero qu
   - Torneos: las partidas del usuario usan el modelo resuelto en el tablero. Ligas: el motor
     elegido puede ser DSC y entonces usa la tabla.
 - **Pruebas:** `botModel.test.ts`, el plan de fuerza de DSC en Rust y el parseo `nivel@rating`.
+
+### Hecho (2026-12-03): bots de 2850 a 3000
+
+Cuatro bots nuevos (Alonso 2850, Bianca 2900, Cristóbal 2950, Dalia 3000); la escalera del catálogo,
+el explorador, los jugadores generados y los torneos llegan a 3000 (`BOT_MAX_ELO`). Medidos con el
+arnés de duelos contra el bot 2800 actual (Maia 2400 + filtro de 140 cp), `ONYX_DUEL_REF=2800`,
+cinco lotes de 13 min (`Calibración 3000` en la carpeta de experimentos):
+
+- **DSC sola no pasa de ~2800**: pedida a 2640, 2730 y 2900 empata o pierde contra el bot 2800
+  (±0, −48, −64; 19–22 partidas). Por encima de 2800 DSC se queda en 2550 y la fuerza la pone el
+  filtro de Stockfish, con márgenes propios (los candidatos siguen siendo de DSC).
+- **DSC 2550 + filtro** (`dscbot`): 140 cp +76, 137 cp +141, 120 cp +221, 119 cp +265, 100 cp +280,
+  80 cp +432 (13–16 partidas cada uno). Ajuste lineal (~5,2 Elo por cp): 2850 → 152, 2900 → 142,
+  2950 → 132, 3000 → 123 cp.
+- **Maia 2400 + filtro** (Básica, `bot`): 110 cp ±0 (29), 100 cp +191, 97 cp +176, 80 cp +354
+  (13–16). Tabla `MARGINS`: 2900 → 114, 3000 → 97 cp.
+- Comprobación: DSC 137 cp → ~2940 (esperado 2900), DSC 119 cp → ~3065 (3000), Maia 97 cp → ~2975
+  (3000); todo dentro del intervalo. Precisión de cada nivel: unos ±100 Elo.
+- El arnés ordena ahora la política de DSC (la daba a veces de menor a mayor y el filtro verificaba
+  las peores jugadas; el juego ya la ordenaba y el muestreo no depende del orden).
+- En rápida y clásica (fórmula de ritmos): 3000 → 2760 y 2525.
 - **Pendiente:** probarlo en la app instalada (partida
   contra un bot con la Completa y con la Básica, sección de Motores, aviso).
 

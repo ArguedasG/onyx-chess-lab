@@ -1,5 +1,116 @@
 [
   {
+    "version": "0.30.0",
+    "notes": {
+      "en": {
+        "summary": "Bots and twins that play more like people with the new Complete installation (DSC-79M and Maia 3 79M), bots up to 3000, your own strengths and weaknesses in Preparation, and several fixes in Tactics, Endgames and games against bots.",
+        "sections": [
+          {
+            "title": "Complete installation",
+            "items": [
+              "Recommended engines now offers two options: Basic (about 700 MB, Maia 3) and Complete (about 1.3 GB, adds Maia 3 79M and DSC-79M, more realistic human models, especially from club level). Complete is recommended when you have at least 5 GB free; \"Details\" lists the models and their licenses.",
+              "If you already have Maia 3, a discreet line offers \"Move to Complete (about 600 MB)\". If Complete fails or you cancel it, Basic keeps working and the button becomes \"Finish the Complete installation\".",
+              "In Engines, the Maia card has an \"Optional improvements\" section to install or remove each model separately. Reinstalling Maia doesn't delete them.",
+              "The repertoire generator, key positions, repertoire difficulty and Tactics candidates read Maia's probabilities directly: about 11 times faster, with exact probabilities instead of 16 samples. The difficulty says \"Maia's probabilities\"."
+            ]
+          },
+          {
+            "title": "Bots",
+            "items": [
+              "With the Complete installation, catalog bots play with DSC-79M, calibrated for each level; above 2400 DSC replaces the Stockfish filter. Without it they keep playing with Maia 3.",
+              "New section in Engines, \"Human model of the bots\": Automatic (recommended), Maia 3 or DSC. The bot form shows which engine it plays with and, when Complete would make it more realistic, a notice you can dismiss.",
+              "Four new bots: Alonso (2850), Bianca (2900), Cristóbal (2950) and Dalia (3000). The catalog, the explorer, generated players and tournaments now go up to 3000.",
+              "After a rematch, the notation of the new game showed the previous game's result (for example \"Black wins 0-1\") from the first move. Each game now starts without a result. In a rematch with swapped colors against a twin, the game no longer keeps the twin data of the previous color."
+            ]
+          },
+          {
+            "title": "Twins",
+            "items": [
+              "A profile on \"Automatic\" plays with the most faithful installed model for the player's level: DSC from club level (about 1300 on chess.com), Maia 3 79M below that, and Maia 3 5M without the Complete installation.",
+              "The editor has a \"Human model\" selector and shows the rating on the model's scale, with the platform rating for reference. Autotune searches the model's rating around the player's converted rating.",
+              "\"Evaluate these settings\" shows first choice, top 3 and a game-by-game strip with where the real move ranked. If a profile was fitted with another model, a notice offers \"Retune with DSC-79M\".",
+              "If a profile's model is no longer installed, the twin plays with Maia 3 5M at the player's level and the editor tells you. Saved twins still open in earlier versions."
+            ]
+          },
+          {
+            "title": "Players",
+            "items": [
+              "Your own accounts now have \"Strengths and weaknesses\" in Preparation: openings above and below what the ratings predict with each color, structures, kinds of game and phases. Before, it only appeared for rivals.",
+              "Training → Priorities links to it with \"All strengths and weaknesses\"."
+            ]
+          },
+          {
+            "title": "Tactics",
+            "items": [
+              "In Woodpecker sets, after finishing a cycle the card stayed on \"Next: 1\" and \"Continue at puzzle 1\" instead of offering the next cycle, and each visit to the set recorded the same cycle again. The finished cycle now stays closed, and repeated cycles that were already saved are corrected when the app opens.",
+              "The \"Configure\" button on the cards is no longer cut off: Review and Configure share the width and the delete button only takes its own space."
+            ]
+          },
+          {
+            "title": "Endgames",
+            "items": [
+              "The practical opponent said \"Maia not installed\" even when it was installed, if you had switched it off in the analysis panel. That switch now only affects analysis, and the same goes for Stockfish in the best defense, the objective checks, tournaments and Tactics candidates.",
+              "The practical opponent always uses Maia 3 and never DSC, which has a different rating scale and needs the game's history."
+            ]
+          }
+        ]
+      },
+      "es": {
+        "summary": "Bots y gemelos que juegan más como personas con la nueva instalación Completa (DSC-79M y Maia 3 79M), bots hasta 3000, tus propias fortalezas y debilidades en Preparación, y varias correcciones en Táctica, Finales y partidas contra bots.",
+        "sections": [
+          {
+            "title": "Instalación Completa",
+            "items": [
+              "Motores recomendados ofrece ahora dos opciones: Básica (unos 700 MB, Maia 3) y Completa (unos 1,3 GB, añade Maia 3 79M y DSC-79M, modelos humanos más realistas sobre todo desde nivel de club). Se recomienda la Completa si tienes al menos 5 GB libres; «Detalles» muestra los modelos y sus licencias.",
+              "Si ya tienes Maia 3, una línea discreta ofrece «Pasar a la Completa (unos 600 MB)». Si la Completa falla o la cancelas, la Básica sigue funcionando y el botón pasa a «Terminar la instalación Completa».",
+              "En Motores, la tarjeta de Maia tiene una sección «Mejoras opcionales» para instalar o quitar cada modelo por separado. Reinstalar Maia no los borra.",
+              "El generador de repertorios, las posiciones clave, la dificultad del repertorio y las candidatas de Táctica leen directamente las probabilidades de Maia: unas 11 veces más rápido y con probabilidades exactas en lugar de 16 muestras. La dificultad indica «probabilidades de Maia»."
+            ]
+          },
+          {
+            "title": "Bots",
+            "items": [
+              "Con la instalación Completa, los bots del catálogo juegan con DSC-79M, calibrada para cada nivel; por encima de 2400 DSC sustituye al filtro de Stockfish. Sin ella siguen jugando con Maia 3.",
+              "Nueva sección en Motores, «Motor humano de los bots»: Automático (recomendado), Maia 3 o DSC. El formulario del bot muestra con qué motor juega y, si la Completa lo haría más realista, un aviso que puedes descartar.",
+              "Cuatro bots nuevos: Alonso (2850), Bianca (2900), Cristóbal (2950) y Dalia (3000). El catálogo, el explorador, los jugadores generados y los torneos llegan ahora hasta 3000.",
+              "Al pedir la revancha, la notación de la partida nueva mostraba el resultado de la anterior (por ejemplo «Ganan las negras 0-1») desde la primera jugada. Ahora cada partida empieza sin resultado. En una revancha con colores cambiados contra un gemelo, la partida ya no conserva los datos del gemelo del color anterior."
+            ]
+          },
+          {
+            "title": "Gemelos",
+            "items": [
+              "Un perfil en «Automático» juega con el modelo instalado más fiel para el nivel del jugador: DSC desde nivel de club (unos 1300 de chess.com), Maia 3 79M por debajo, y Maia 3 5M sin la instalación Completa.",
+              "El editor tiene un selector «Motor humano» y muestra el rating en la escala del modelo, con el de la plataforma como referencia. El autoajuste busca el rating del modelo alrededor del rating convertido del jugador.",
+              "«Evaluar estos ajustes» muestra la primera opción, las 3 primeras y una tira partida por partida con el lugar que ocupó la jugada real. Si un perfil se ajustó con otro modelo, un aviso ofrece «Reajustar con DSC-79M».",
+              "Si el modelo de un perfil ya no está instalado, el gemelo juega con Maia 3 5M al nivel del jugador y el editor lo avisa. Los gemelos guardados siguen abriéndose en versiones anteriores."
+            ]
+          },
+          {
+            "title": "Jugadores",
+            "items": [
+              "Tus propias cuentas tienen ahora «Fortalezas y debilidades» en Preparación: las aperturas por encima y por debajo de lo que predicen los ratings con cada color, estructuras, tipos de partida y fases. Antes solo aparecía para los rivales.",
+              "Entrenamiento → Prioridades enlaza a esa sección con «Todas las fortalezas y debilidades»."
+            ]
+          },
+          {
+            "title": "Táctica",
+            "items": [
+              "En los sets Woodpecker, al terminar un ciclo la tarjeta se quedaba en «Siguiente: 1» y «Continuar en el problema 1» en vez de ofrecer el ciclo siguiente, y cada visita al set volvía a registrar el mismo ciclo. Ahora el ciclo terminado queda cerrado, y los ciclos repetidos que ya se guardaron se corrigen al abrir la app.",
+              "El botón «Configurar» de las tarjetas ya no se corta: Revisar y Configurar se reparten el ancho y el botón de borrar solo ocupa su espacio."
+            ]
+          },
+          {
+            "title": "Finales",
+            "items": [
+              "El rival práctico decía «Maia no instalado» aunque estuviera instalada, si la habías desactivado en el panel de análisis. Ahora ese interruptor solo afecta al análisis, y lo mismo vale para Stockfish en la mejor defensa, la verificación de objetivos, los torneos y las candidatas de Táctica.",
+              "El rival práctico usa siempre Maia 3 y nunca DSC, que tiene otra escala de rating y necesita el historial de la partida."
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
     "version": "0.29.4",
     "notes": {
       "en": {

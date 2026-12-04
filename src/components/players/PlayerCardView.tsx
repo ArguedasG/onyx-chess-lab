@@ -571,6 +571,10 @@ export default function PlayerCardView({
                       setPreparationSection("reality");
                       setTab("preparation");
                     }}
+                    onShowStrengths={() => {
+                      setPreparationSection("howTo");
+                      setTab("preparation");
+                    }}
                   />
                 </Tabs.Panel>
               )}

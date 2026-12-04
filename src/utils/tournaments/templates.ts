@@ -1,5 +1,10 @@
 import { generatedPlayerId, generatedPlayerSpec } from "@/utils/botGeneratedPlayers";
-import type { BotOpeningStyleId, BotPlayStyleId } from "@/utils/botCatalogSpecs";
+import {
+    BOT_MAX_ELO,
+    BOT_MIN_ELO,
+    type BotOpeningStyleId,
+    type BotPlayStyleId,
+} from "@/utils/botCatalogSpecs";
 import type { BotOpeningFamilyId } from "@/utils/botOpenings";
 import { botRatingAt, type RatedRhythm } from "@/utils/botRating";
 import {
@@ -85,8 +90,8 @@ export function templateFilters(
 
 /** Engine Elo whose rating at the rhythm is closest to `rating` (inverse of `botRatingAt`). */
 export function engineEloFor(rating: number, rhythm: RatedRhythm): number {
-    let best = 800;
-    for (let elo = 800; elo <= 2800; elo += 50) {
+    let best = BOT_MIN_ELO;
+    for (let elo = BOT_MIN_ELO; elo <= BOT_MAX_ELO; elo += 50) {
         if (
             Math.abs(botRatingAt(elo, rhythm) - rating) <
             Math.abs(botRatingAt(best, rhythm) - rating)

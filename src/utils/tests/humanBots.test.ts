@@ -19,7 +19,7 @@ import {
 
 describe("human bot profiles", () => {
     it("has unique identifiers and valid sampling values", () => {
-        expect(HUMAN_BOT_PROFILES).toHaveLength(74);
+        expect(HUMAN_BOT_PROFILES).toHaveLength(78);
         expect(new Set(HUMAN_BOT_PROFILES.map((profile) => profile.id)).size).toBe(
             HUMAN_BOT_PROFILES.length,
         );
@@ -342,12 +342,12 @@ describe("human bot profiles", () => {
         ).toBe(false);
     });
 
-    it("fills the Phase 9.1 ladder up to 2800", () => {
+    it("fills the ladder up to 3000", () => {
         const elos = new Set(HUMAN_BOT_PROFILES.map((profile) => profile.elo));
         const ladder = [800, 900, 1000];
-        for (let elo = 1050; elo <= 2800; elo += 50) ladder.push(elo);
+        for (let elo = 1050; elo <= 3000; elo += 50) ladder.push(elo);
         expect(ladder.filter((elo) => !elos.has(elo))).toEqual([]);
-        expect(Math.max(...elos)).toBe(2800);
+        expect(Math.max(...elos)).toBe(3000);
         const thin: number[] = [];
         for (let elo = 1300; elo <= 2400; elo += 50) {
             if (HUMAN_BOT_PROFILES.filter((profile) => profile.elo === elo).length < 2)

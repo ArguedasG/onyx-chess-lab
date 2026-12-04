@@ -101,12 +101,36 @@ const tacticsActiveCycleSchema = z.object({
 });
 export type TacticsActiveCycle = z.infer<typeof tacticsActiveCycleSchema>;
 
-const tacticsSetProgressSchema = z.object({
-    nextExerciseIndex: z.number().int().nonnegative(),
-    autoAdvance: z.boolean(),
-    activeCycle: tacticsActiveCycleSchema.nullable(),
-    cycles: z.array(tacticsCycleSummarySchema),
-});
+/**
+ * Up to 0.29.x a finished Woodpecker cycle was saved again as the active one, so the shelf
+ * showed "Next: 1" and each new visit recorded the same cycle once more. A cycle number that
+ * already has a summary is never active, and only its first summary counts.
+ */
+export function repairTacticsCycles<
+    T extends { activeCycle: TacticsActiveCycle | null; cycles: TacticsCycleSummary[] },
+>(progress: T): T {
+    const seen = new Set<number>();
+    const cycles = progress.cycles.filter((cycle) => {
+        if (seen.has(cycle.number)) return false;
+        seen.add(cycle.number);
+        return true;
+    });
+    const activeCycle =
+        progress.activeCycle && seen.has(progress.activeCycle.number) ? null : progress.activeCycle;
+    if (cycles.length === progress.cycles.length && activeCycle === progress.activeCycle) {
+        return progress;
+    }
+    return { ...progress, cycles, activeCycle };
+}
+
+const tacticsSetProgressSchema = z
+    .object({
+        nextExerciseIndex: z.number().int().nonnegative(),
+        autoAdvance: z.boolean(),
+        activeCycle: tacticsActiveCycleSchema.nullable(),
+        cycles: z.array(tacticsCycleSummarySchema),
+    })
+    .transform(repairTacticsCycles);
 export type TacticsSetProgress = z.infer<typeof tacticsSetProgressSchema>;
 
 const tacticsSetSchema = z.object({

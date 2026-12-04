@@ -82,7 +82,8 @@ function stepsOf(path: readonly string[]): GeneratorLine {
 /**
  * Preparation tab of a player card (8.6). A rival: how to play against them, their likely
  * repertoire, key positions, structures, the user's repertoire against their games and their
- * twin. The user's own card: the same tools pointed at their own games.
+ * twin. The user's own card: the same tools pointed at their own games, with "How to play"
+ * read as their own strengths and weaknesses.
  */
 export default function PreparationTab({
   games,
@@ -106,7 +107,7 @@ export default function PreparationTab({
 }) {
   const { t } = useTranslation();
   const [stored, setSection] = useAtom(preparationSectionAtom);
-  const section: Section = isSelf && stored === "howTo" ? "book" : stored;
+  const section = stored;
   const [generator, setGenerator] = useState<GeneratorRequest | null>(null);
   const documentDir = useAtomValue(storedDocumentDirAtom);
   const {
@@ -131,9 +132,10 @@ export default function PreparationTab({
   }> = [
     {
       value: "howTo",
-      label: t("Preparation.Nav.HowTo", "How to play"),
+      label: isSelf
+        ? t("Preparation.Nav.HowToSelf", "Strengths and weaknesses")
+        : t("Preparation.Nav.HowTo", "How to play"),
       icon: <IconTarget size={16} />,
-      hidden: isSelf,
     },
     {
       value: "book",
@@ -353,7 +355,7 @@ export default function PreparationTab({
             </Text>
           </Center>
         ) : section === "howTo" ? (
-          <HowToPlaySection data={verdict} name={name} />
+          <HowToPlaySection data={verdict} name={name} isSelf={isSelf} />
         ) : section === "structures" ? (
           <StructuresSection games={games} name={name} onOpenGame={onOpenGame} />
         ) : error ? (

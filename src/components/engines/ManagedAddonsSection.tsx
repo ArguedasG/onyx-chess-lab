@@ -150,7 +150,7 @@ export default function ManagedAddonsSection({ opened }: { opened: boolean }) {
       <Text size="xs" c="dimmed">
         {t(
           "Engines.ManagedAddon.Hint",
-          "More realistic models that use the same Maia installation. They are only downloaded if you ask for them. For now you can choose them as a bot's engine; the twins will use them soon.",
+          "More realistic models that use the same Maia installation. They are only downloaded if you ask for them. The bots and the twins use them on their own when they are installed.",
         )}
       </Text>
       {statuses.map((status) => {
