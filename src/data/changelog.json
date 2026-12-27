@@ -1,5 +1,76 @@
 [
   {
+    "version": "0.32.3",
+    "notes": {
+      "en": {
+        "summary": "Building repertoires by hand is much faster and more comfortable, and problems reported by users in the Linux AppImage, the game setup and the window are fixed.",
+        "sections": [
+          {
+            "title": "Building repertoires",
+            "items": [
+              "Coverage is calculated by reading the database only once, instead of once per position. In a database of 13 million games, a repertoire of 53 positions goes from almost two minutes to about 9 seconds, and each new move takes about 2 seconds or none, because Onyx looks up the most played replies in advance.",
+              "The \"Build\" panel makes better use of the space: each of the opponent's moves takes one line, and the next gap, the biggest gap and the coverage are always in view.",
+              "After choosing your reply, the other moves of the database stay under \"Other options\".",
+              "There are 20 quick starts: 8 for White, 6 against 1.e4 and 6 against 1.d4.",
+              "There is a single notice to save the changes, instead of two.",
+              "Building a repertoire by playing moves by hand can no longer end in an error screen.",
+              "A repertoire that begins with a quick start is no longer shown as complete without any reply prepared."
+            ]
+          },
+          {
+            "title": "Linux (AppImage)",
+            "items": [
+              "Onyx opens again on distributions with recent graphics drivers, such as Manjaro and Arch. It used to close with the error EGL_BAD_PARAMETER.",
+              "Installing Maia 3 from the AppImage no longer fails: Onyx passed on variables of the AppImage itself that kept its Python from starting.",
+              "The window no longer crashes when it shows an emoji on systems with COLRv1 color fonts. If that is the only emoji font of the system, emoji are shown as boxes."
+            ]
+          },
+          {
+            "title": "Games and window",
+            "items": [
+              "When setting up a game against an engine, opening a list no longer moves or shrinks the panels, and the White and Black forms fit side by side in less space.",
+              "The minimize and maximize buttons change color on hover, and so do the rows of Players, Tournaments and the repertoire generator.",
+              "The error screen only links to Onyx's GitHub. The Discord server it showed did not belong to this project."
+            ]
+          }
+        ]
+      },
+      "es": {
+        "summary": "Construir repertorios a mano es mucho más rápido y cómodo, y se corrigen fallos reportados por usuarios en el AppImage de Linux, al preparar partidas y en la ventana.",
+        "sections": [
+          {
+            "title": "Construir repertorios",
+            "items": [
+              "La cobertura se calcula leyendo la base una sola vez, en lugar de una vez por cada posición. En una base de 13 millones de partidas, un repertorio de 53 posiciones pasa de casi dos minutos a unos 9 segundos, y cada jugada nueva tarda unos 2 segundos o nada, porque Onyx adelanta las respuestas más jugadas.",
+              "El panel de «Construir» aprovecha mejor el espacio: las jugadas del rival van en una línea cada una, y la siguiente laguna, la mayor laguna y la cobertura quedan siempre a la vista.",
+              "Después de elegir tu respuesta, las demás jugadas de la base siguen en «Otras opciones».",
+              "Hay 20 inicios rápidos: 8 con blancas, 6 contra 1.e4 y 6 contra 1.d4.",
+              "Hay un solo aviso para guardar los cambios, en lugar de dos.",
+              "Construir un repertorio con jugadas hechas a mano ya no puede terminar en una pantalla de error.",
+              "Un repertorio que empieza con un inicio rápido ya no aparece como completo sin tener ninguna respuesta preparada."
+            ]
+          },
+          {
+            "title": "Linux (AppImage)",
+            "items": [
+              "Onyx vuelve a abrir en distribuciones con controladores gráficos recientes, como Manjaro y Arch. Antes se cerraba con el error EGL_BAD_PARAMETER.",
+              "Instalar Maia 3 desde el AppImage ya no falla: Onyx le pasaba variables del propio AppImage que impedían arrancar su Python.",
+              "La ventana ya no se cierra al mostrar un emoji en sistemas con fuentes de color COLRv1. Si es la única fuente de emojis del sistema, se ven como cuadros."
+            ]
+          },
+          {
+            "title": "Partidas y ventana",
+            "items": [
+              "Al preparar una partida contra un motor, abrir una lista ya no mueve ni encoge los paneles, y los formularios de blancas y negras caben uno al lado del otro en menos espacio.",
+              "Los botones de minimizar y maximizar cambian de color al pasar el ratón, igual que las filas de Jugadores, Torneos y el generador de repertorios.",
+              "La pantalla de error solo enlaza al GitHub de Onyx. El servidor de Discord que aparecía no era de este proyecto."
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
     "version": "0.32.2",
     "notes": {
       "en": {
