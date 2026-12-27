@@ -37,7 +37,7 @@ jobs:
       - name: Compare both versions
         shell: bash
         run: |
-          set -uo pipefail
+          set +e
           mkdir -p old results
           curl -fsSL -o old/onyx.AppImage "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.32.2/Onyx.Chess.Lab_0.32.2_amd64.AppImage"
           mv new/appimage/*.AppImage new/onyx.AppImage
@@ -57,6 +57,7 @@ jobs:
             sleep "$3"
             echo "== $name: window processes alive after $3 s: $(pgrep -r R,S,D -xc WebKitWebProces)" | tee -a results/summary.txt
             grep -aE "EGL|colrv1|Assertion|React app started" "results/$name.log" | cut -c1-200 | tee -a results/summary.txt
+            ps -eo stat,comm | grep -E "WebKit|onyx" | tee -a results/summary.txt
             local id
             if [ "$2" = x11 ]; then id=root; else id=$(xwininfo -root -tree 2>/dev/null | grep -i 'onyx' | grep -vE ' (1x1|10x10)' | head -1 | awk '{print $1}'); fi
             [ -n "$id" ] && import -window "$id" "results/$name.png"
@@ -83,6 +84,7 @@ jobs:
       - name: Install the source package of Maia with and without the variable of the AppImage
         shell: bash
         run: |
+          set +e
           zip=$(grep -oE 'https://github.com/CSSLab/maia3/archive/[0-9a-f]+\.zip' <(curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/src-tauri/src/managed_engine.rs") | head -1)
           uv venv --python 3.11 --python-preference only-managed venv
           echo "== with PYTHONHOME" | tee -a results/summary.txt
