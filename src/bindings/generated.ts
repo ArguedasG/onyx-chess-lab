@@ -561,6 +561,18 @@ async queryPosition(file: string, query: GameQuery, tabId: string, background: b
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * The moves played from each of `fens`, in the same order. Background requests wait for the
+ * interactive searches and are preempted by them ("Search preempted": ask again).
+ */
+async queryPositionMoves(file: string, fens: string[], tabId: string, background: boolean) : Promise<Result<PositionStats[][], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("query_position_moves", { file, fens, tabId, background }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async generateOpeningReport(token: string, options: OpeningReportOptions, tabId: string) : Promise<Result<OpeningReport, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("generate_opening_report", { token, options, tabId }) };

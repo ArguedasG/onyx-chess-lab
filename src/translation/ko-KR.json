@@ -318,7 +318,7 @@
     "Engines.Settings.SizeOfHash": "해시 크기",
     "Engines.Title": "내 엔진",
     "Error.CopyStackTrace": "스택 추적 복사",
-    "Error.ReportIssue": "이 문제를 <github>GitHub</github> 또는 <discord>Discord 서버</discord>에 보고해주세요",
+    "Error.ReportIssue": "이 문제를 <github>GitHub</github>에 보고해주세요",
     "Error.Title": "오류",
     "Error.Unexpected": "예기치 않은 오류가 발생했습니다",
     "Errors.EmptyBoard": "빈 보드",

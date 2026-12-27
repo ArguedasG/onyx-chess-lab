@@ -72,6 +72,7 @@ import Board from "./Board";
 import BoardControls from "./BoardControls";
 import EditingCard from "./EditingCard";
 import PiecesGrid from "./PiecesGrid";
+import classes from "./BoardAnalysis.module.css";
 import { BOOK_RAIL_ID } from "../tabs/BookStudyColumn";
 import { PANEL_FOOTER_ID, PanelHeader, PanelTitle } from "../tabs/RightColumn";
 import ChaptersPanel, { hasChapters } from "../panels/chapters/ChaptersPanel";
@@ -567,7 +568,7 @@ function BoardAnalysis() {
             {/* The tab bar lives in the zone header, so it stays visible when the zone is folded. */}
             <PanelHeader zone="tools">
               <Group gap={4} wrap="nowrap">
-                <Tabs.List grow style={{ flex: 1, minWidth: 0 }}>
+                <Tabs.List grow className={classes.toolTabs}>
                   {isRepertoire && (
                     <Tabs.Tab value="practice" leftSection={<IconTargetArrow size="1rem" />}>
                       {t("Board.Tabs.Practice")}
@@ -624,7 +625,7 @@ function BoardAnalysis() {
             </PanelHeader>
             {isRepertoire && (
               <Tabs.Panel value="practice" flex={1} style={{ overflowY: "hidden" }}>
-                <PracticePanel saveFile={userSaveFile} />
+                <PracticePanel />
               </Tabs.Panel>
             )}
             {showChapters && (
@@ -689,17 +690,21 @@ function BoardAnalysis() {
             {isRepertoire && dirty && !practicing && (
               <Paper withBorder p="xs">
                 <Stack gap="xs">
-                  <div>
+                  <Group gap={4} wrap="nowrap">
                     <Text size="sm" fw={600}>
                       {t("OpeningEdit.UnsavedRepertoireChanges", "Unsaved repertoire changes")}
                     </Text>
-                    <Text size="xs" c="dimmed">
-                      {t(
+                    <Tooltip
+                      multiline
+                      w={260}
+                      label={t(
                         "OpeningEdit.ExplicitSaveHelp",
                         "Choose whether to change only the PGN or also rebuild the training lines.",
                       )}
-                    </Text>
-                  </div>
+                    >
+                      <IconInfoCircle size={14} color="var(--mantine-color-dimmed)" />
+                    </Tooltip>
+                  </Group>
                   <Group gap="xs" wrap="wrap">
                     <Button
                       size="compact-xs"

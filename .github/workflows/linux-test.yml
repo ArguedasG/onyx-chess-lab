@@ -1,0 +1,156 @@
+name: Linux test build
+
+# Temporary: builds the Linux packages of this branch without publishing a release.
+on:
+  push:
+    branches: [prueba-linux]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - uses: swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
+        with:
+          workspaces: "./src-tauri -> target"
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
+        with:
+          version: 10
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24"
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile
+      - name: Install the Tauri CLI for the Linux packages
+        run: npm install --prefix "$RUNNER_TEMP/tauri-cli" --no-audit --no-fund --save-exact @tauri-apps/cli@2.12.6
+      - name: Build the app
+        env:
+          CI: false
+        run: >-
+          node "$RUNNER_TEMP/tauri-cli/node_modules/@tauri-apps/cli/tauri.js" build
+          --bundles appimage,deb
+          --config '{"bundle":{"createUpdaterArtifacts":false}}'
+      - name: Check the AppImage
+        run: |
+          set -euo pipefail
+          image=$(realpath src-tauri/target/release/bundle/appimage/*.AppImage)
+          chmod +x "$image"
+          mkdir "$RUNNER_TEMP/appimage"
+          cd "$RUNNER_TEMP/appimage"
+          "$image" --appimage-extract > /dev/null
+          bundled=$(find squashfs-root -name 'libwayland-client.so*')
+          if [ -n "$bundled" ]; then
+            echo "The AppImage carries libwayland-client: $bundled" >&2
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: onyx-linux-test
+          path: |
+            src-tauri/target/release/bundle/appimage/*.AppImage
+            src-tauri/target/release/bundle/deb/*.deb
+          if-no-files-found: error
+
+  program-env:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev
+      - uses: swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
+        with:
+          workspaces: "./src-tauri -> target"
+      - name: Prepare frontend placeholder
+        run: mkdir -p dist && echo '<!doctype html><title>CI placeholder</title>' > dist/index.html
+      - name: Test the module on Linux
+        working-directory: src-tauri
+        run: |
+          cargo test appimage
+          APPDIR="$PWD/target" PYTHONHOME="$PWD/target/usr" cargo test real_program -- --ignored
+
+  # Opens 0.32.2 and the new AppImage on Arch (the base of Manjaro) with the same steps.
+  compare-on-arch:
+    needs: build
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Install a small desktop
+        run: |
+          pacman -Syu --noconfirm --needed gtk3 mesa weston xorg-xwayland xorg-server-xvfb \
+            noto-fonts dbus imagemagick xorg-xwininfo procps-ng alsa-lib uv unzip git which
+          mkdir -p /usr/share/fonts/colrv1
+          curl -fsSL -o /usr/share/fonts/colrv1/Noto-COLRv1.ttf \
+            https://github.com/googlefonts/noto-emoji/raw/main/fonts/Noto-COLRv1.ttf
+          fc-cache -f
+          fc-list ':color=true' file
+          pacman -Q wayland mesa freetype2 fontconfig
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: onyx-linux-test
+          path: new
+      - name: Compare both versions
+        shell: bash
+        run: |
+          set -uo pipefail
+          mkdir -p old results
+          curl -fsSL -o old/onyx.AppImage "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.32.2/Onyx.Chess.Lab_0.32.2_amd64.AppImage"
+          mv new/appimage/*.AppImage new/onyx.AppImage
+          for v in old new; do
+            chmod +x $v/onyx.AppImage
+            (cd $v && ./onyx.AppImage --appimage-extract > /dev/null)
+          done
+          printf '%s\n' '[Event "Emoji"]' '[White "😀 ▶ 🎉"]' '[Black "❤️ ⭐ 🚀"]' '[Result "*"]' '' '1. e4 {😀 ▶ 🎉} e5 *' > emoji.pgn
+          export LIBGL_ALWAYS_SOFTWARE=1 XDG_RUNTIME_DIR=/tmp/run
+          mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
+
+          open_app() { # version, session, seconds
+            local name="$1-$2"
+            export HOME="$PWD/home-$name"; mkdir -p "$HOME"
+            (cd "$PWD" && exec dbus-run-session "$PWD/$1/squashfs-root/AppRun" "$PWD/emoji.pgn") > "results/$name.log" 2>&1 &
+            local app=$!
+            sleep "$3"
+            echo "== $name: window processes alive after $3 s: $(pgrep -fc WebKitWebProcess)" | tee -a results/summary.txt
+            grep -aE "EGL|colrv1|Assertion|React app started" "results/$name.log" | cut -c1-200 | tee -a results/summary.txt
+            local id
+            id=$(xwininfo -root -tree 2>/dev/null | grep -i 'onyx' | head -1 | awk '{print $1}')
+            [ -n "$id" ] && import -window "$id" "results/$name.png"
+            pkill -f onyx-chess-lab; pkill -f WebKit; sleep 2; kill $app 2>/dev/null
+            return 0
+          }
+
+          Xvfb :50 -screen 0 1280x800x24 > /dev/null 2>&1 &
+          sleep 2
+          for v in old new; do DISPLAY=:50 open_app $v x11 25; done
+
+          weston --backend=headless --renderer=gl --xwayland --socket=wayland-test --width=1280 --height=800 > results/weston.log 2>&1 &
+          sleep 5
+          display=$(grep -aoE 'display :[0-9]+' results/weston.log | head -1 | awk '{print $2}')
+          echo "Xwayland display: ${display:-none}" | tee -a results/summary.txt
+          for v in old new; do WAYLAND_DISPLAY=wayland-test DISPLAY="${display:-:1}" open_app $v wayland 25; done
+          cat home-new-x11/.cache/io.github.arguedasg.onyxchesslab/appimage-fonts.conf | tee results/fonts.conf || true
+      - name: Install the source package of Maia with and without the variable of the AppImage
+        shell: bash
+        run: |
+          zip=$(grep -oE 'https://github.com/CSSLab/maia3/archive/[0-9a-f]+\.zip' <(curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/src-tauri/src/managed_engine.rs") | head -1)
+          uv venv --python 3.11 --python-preference only-managed venv
+          echo "== with PYTHONHOME" | tee -a results/summary.txt
+          PYTHONHOME="$PWD/old/squashfs-root/usr/" uv pip install --no-cache --no-deps --python venv/bin/python "maia3 @ $zip" > results/maia-with.log 2>&1; echo "exit $?" | tee -a results/summary.txt
+          grep -aE "encodings|▶" results/maia-with.log | head -5 | tee -a results/summary.txt
+          echo "== without PYTHONHOME" | tee -a results/summary.txt
+          uv pip install --no-cache --no-deps --python venv/bin/python "maia3 @ $zip" > results/maia-without.log 2>&1; echo "exit $?" | tee -a results/summary.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: comparison-on-arch
+          path: results

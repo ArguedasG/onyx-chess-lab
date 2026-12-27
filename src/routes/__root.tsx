@@ -431,6 +431,7 @@ function RootLayout() {
       styles={{
         main: {
           height: "100vh",
+          overflow: "auto",
           userSelect: "none",
         },
       }}

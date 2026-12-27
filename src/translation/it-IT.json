@@ -322,7 +322,7 @@
     "Engines.Settings.SizeOfHash": "Dimensione dell'hash",
     "Engines.Title": "Motori",
     "Error.CopyStackTrace": "Copia stack trace",
-    "Error.ReportIssue": "Segnala questo errore su <github>GitHub</github> o sul nostro server <discord>Discord</discord>",
+    "Error.ReportIssue": "Segnala questo errore su <github>GitHub</github>",
     "Error.Title": "Si è verificato un errore",
     "Error.Unexpected": "Errore imprevisto",
     "Fen.Black": "Nero",

@@ -1,0 +1,20 @@
+.toolTabs {
+  flex: 1;
+  min-width: 0;
+}
+
+.toolTabs :global(.mantine-Tabs-tab) {
+  padding-inline: var(--mantine-spacing-xs);
+}
+
+/* In a narrow column the tabs stay on one line without their icons: a second line would take the
+   height of a move from the panel. The container is the zone's header (RightColumn). */
+@container (max-width: 31em) {
+  .toolTabs :global(.mantine-Tabs-tabSection) {
+    display: none;
+  }
+
+  .toolTabs :global(.mantine-Tabs-tab) {
+    padding-inline: 0.4rem;
+  }
+}

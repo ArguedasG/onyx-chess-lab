@@ -320,7 +320,7 @@
     "Engines.Settings.SizeOfHash": "哈希大小",
     "Engines.Title": "引擎",
     "Error.CopyStackTrace": "复制堆栈跟踪",
-    "Error.ReportIssue": "请在 <github>GitHub</github> 或 <discord>Discord 服务器</discord> 上报告此问题！",
+    "Error.ReportIssue": "请在 <github>GitHub</github> 上报告此问题！",
     "Error.Title": "发生错误",
     "Error.Unexpected": "意外错误",
     "Errors.EmptyBoard": "空棋盘",

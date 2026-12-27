@@ -58,7 +58,7 @@ pub(super) fn source_stamp(path: &Path) -> Result<String, Error> {
     Ok(format!("position-v1:{}:{wal_stamp}", file_stamp(path)?))
 }
 
-fn fingerprint(path: &Path) -> Result<String, Error> {
+pub(super) fn fingerprint(path: &Path) -> Result<String, Error> {
     Ok(format!(
         "{}:{}",
         source_stamp(path)?,

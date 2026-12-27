@@ -15,14 +15,24 @@
   border: 1px solid transparent;
 }
 
-.item:hover {
-  background-color: light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-6));
+[data-mantine-color-scheme="light"] .item:hover {
+  background-color: var(--mantine-color-gray-1);
 }
 
-.active,
-.active:hover {
+[data-mantine-color-scheme="dark"] .item:hover {
+  background-color: var(--mantine-color-dark-6);
+}
+
+[data-mantine-color-scheme="light"] .active,
+[data-mantine-color-scheme="light"] .active:hover {
   background-color: var(--mantine-color-blue-light);
-  border-color: light-dark(var(--mantine-color-blue-2), var(--mantine-color-blue-9));
+  border-color: var(--mantine-color-blue-2);
+}
+
+[data-mantine-color-scheme="dark"] .active,
+[data-mantine-color-scheme="dark"] .active:hover {
+  background-color: var(--mantine-color-blue-light);
+  border-color: var(--mantine-color-blue-9);
 }
 
 .highlight {

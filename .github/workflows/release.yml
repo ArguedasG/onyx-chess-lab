@@ -78,6 +78,13 @@ jobs:
       - name: Verify update isolation
         run: node scripts/audit-update-isolation.mjs
 
+      # AppImages made with the CLI of package.json carry an old libwayland-client that keeps the app
+      # from starting on systems with a recent Mesa (issue #10). Tauri fixed it in CLI 2.12; only the
+      # Linux packages use it, so the Windows and macOS installers are still made as before.
+      - name: Install the Tauri CLI for the Linux packages
+        if: matrix.platform == 'ubuntu-22.04'
+        run: npm install --prefix "$RUNNER_TEMP/tauri-cli" --no-audit --no-fund --save-exact @tauri-apps/cli@2.12.6
+
       - name: Build the app
         uses: tauri-apps/tauri-action@fce9c6108b31ea247710505d3aaaa893ee6768d4 # v0
 
@@ -93,6 +100,29 @@ jobs:
           releaseDraft: true
           prerelease: false
           args: ${{ matrix.args }}
+          tauriScript: ${{ matrix.platform == 'ubuntu-22.04' && format('node {0}/tauri-cli/node_modules/@tauri-apps/cli/tauri.js', runner.temp) || '' }}
+
+      # Fails before anyone downloads it if the library that broke the start is packaged again.
+      - name: Check the AppImage
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(src-tauri/target/release/bundle/appimage/*.AppImage)
+          if [ "${#files[@]}" -ne 1 ]; then
+            echo "Expected one AppImage, found ${#files[@]}" >&2
+            exit 1
+          fi
+          image=$(realpath "${files[0]}")
+          chmod +x "$image"
+          mkdir "$RUNNER_TEMP/appimage"
+          cd "$RUNNER_TEMP/appimage"
+          "$image" --appimage-extract > /dev/null
+          bundled=$(find squashfs-root -name 'libwayland-client.so*')
+          if [ -n "$bundled" ]; then
+            echo "The AppImage carries libwayland-client: $bundled" >&2
+            exit 1
+          fi
 
       # Windows signing with SignPath Foundation. It stays off until the repository variable
       # SIGNPATH_ORGANIZATION_ID exists; until then the installer is published unsigned, as before.
