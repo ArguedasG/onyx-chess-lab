@@ -18,6 +18,7 @@ use tauri::AppHandle;
 use tokio::{io::AsyncWriteExt, process::Command};
 
 use crate::{
+    appimage::system_command,
     engine::resolve_launch_args,
     error::Error,
     fs::{untar_gz_file, unzip_file},
@@ -942,7 +943,7 @@ pub(crate) async fn run_command(
     description: &str,
 ) -> Result<(), Error> {
     ensure_not_cancelled(cancel)?;
-    let mut command = Command::new(program);
+    let mut command = Command::from(system_command(program));
     command
         .args(args)
         .envs(envs.iter().copied())
@@ -1001,7 +1002,7 @@ pub(crate) async fn validate_engine_uci(
     // normal engine launcher does; passing `{{randomSeed}}` literally makes Maia's CLI exit before
     // it can answer `uci`.
     let (validation_args, _) = resolve_launch_args(args, Some(1));
-    let mut command = Command::new(path);
+    let mut command = Command::from(system_command(path));
     command
         .args(&validation_args)
         .current_dir(current_dir)

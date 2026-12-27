@@ -12,6 +12,7 @@
 mod analysis_benchmark;
 mod analysis_cache;
 mod analysis_library;
+mod appimage;
 mod books;
 mod bot_candidates;
 mod bot_league;
@@ -57,6 +58,7 @@ use chess::{BestMovesPayload, EngineErrorPayload, EngineProcess};
 use dashmap::DashMap;
 use db::{
     generate_opening_report, get_position_game, get_position_games, position_plans, query_position,
+    query_position_moves,
 };
 use db::{ActivePositionSearches, DatabaseProgress, GameQuery, PositionSearchCache};
 use derivative::Derivative;
@@ -157,6 +159,7 @@ pub struct AppState {
     active_position_searches: ActivePositionSearches,
     position_search_sequence: AtomicU64,
     position_queries: Mutex<db::PositionQueryCache>,
+    position_moves: Mutex<db::PositionMovesCache>,
     position_index_build: tokio::sync::Mutex<()>,
     opening_report_request: tokio::sync::Mutex<()>,
     position_order_request: tokio::sync::Mutex<()>,
@@ -258,6 +261,7 @@ fn bindings_builder() -> tauri_specta::Builder<tauri::Wry> {
             get_games,
             search_position,
             query_position,
+            query_position_moves,
             generate_opening_report,
             position_plans,
             get_position_games,
@@ -373,6 +377,9 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some("db-pipeline") {
         std::process::exit(db_pipeline::run(std::env::args().skip(2).collect()));
     }
+
+    // Before anything else: it changes the environment, which is only safe with a single thread.
+    appimage::prepare_process();
 
     // Migrate legacy Onyx data directories before Tauri creates logs, window state,
     // or opens the WebView user data directory.

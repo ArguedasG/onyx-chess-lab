@@ -105,7 +105,7 @@ import RepertoireInfo from "./RepertoireInfo";
 /** Guided Learn: a demonstrated move stays on the board at least this long. */
 const MIN_LEARN_DEMO_MS = 250;
 
-function PracticePanel({ saveFile }: { saveFile?: () => void }) {
+function PracticePanel() {
   const { t } = useTranslation();
   const navigate = useNavigate();
 
@@ -1529,7 +1529,7 @@ function PracticePanel({ saveFile }: { saveFile?: () => void }) {
         </Tabs.Panel>
 
         <Tabs.Panel value="build" style={{ overflow: "hidden", flex: 1, minHeight: 0 }}>
-          {tab === "build" && <RepertoireInfo saveFile={saveFile} />}
+          {tab === "build" && <RepertoireInfo />}
         </Tabs.Panel>
       </Tabs>
 

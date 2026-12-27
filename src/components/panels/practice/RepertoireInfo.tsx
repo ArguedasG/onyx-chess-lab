@@ -5,7 +5,6 @@ import {
   Divider,
   Group,
   Loader,
-  Paper,
   Progress,
   ScrollArea,
   Stack,
@@ -14,21 +13,24 @@ import {
   Tooltip,
   UnstyledButton,
 } from "@mantine/core";
+import { useDebouncedValue } from "@mantine/hooks";
 import {
   IconCheck,
   IconChevronDown,
   IconChevronRight,
-  IconDeviceFloppy,
   IconInfoCircle,
   IconPlayerPlay,
 } from "@tabler/icons-react";
+import { makeFen } from "chessops/fen";
+import { parseSan } from "chessops/san";
 import { useAtomValue } from "jotai";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useStore } from "zustand";
 import { TreeStateContext } from "@/components/common/TreeStateContext";
 import { coverageMinGamesAtom, currentTabAtom, referenceDbAtom } from "@/state/atoms";
-import { searchPosition } from "@/utils/db";
+import { positionFromFen } from "@/utils/chessops";
+import { type Opening, queryPositionMoves } from "@/utils/db";
 import { roundKeepSum } from "@/utils/format";
 import { isPrefix } from "@/utils/misc";
 import {
@@ -38,8 +40,37 @@ import {
   getStats,
   type PositionMove,
 } from "@/utils/repertoire";
+import {
+  BLACK_STARTS_D4,
+  BLACK_STARTS_E4,
+  type RepertoireStart,
+  WHITE_STARTS,
+} from "@/utils/repertoireStarts";
 import { getNodeAtPath, getTreeStructureHash, type TreeNode } from "@/utils/treeReducer";
 import classes from "./RepertoireInfo.module.css";
+
+/** Most played moves of the position whose next positions are read ahead. */
+const PREFETCHED_MOVES = 10;
+
+const NO_OPENINGS: Opening[] = [];
+
+const openingGames = (op: Opening) => op.white + op.draw + op.black + (op.unknown ?? 0);
+
+/** The positions after the most played moves, which the user will probably look at next. */
+function likelyNextFens(fen: string, openings: readonly Opening[]): string[] {
+  const [position] = positionFromFen(fen);
+  if (!position) return [];
+  return [...openings]
+    .sort((a, b) => openingGames(b) - openingGames(a))
+    .slice(0, PREFETCHED_MOVES)
+    .flatMap((op) => {
+      const move = parseSan(position, op.move);
+      if (!move) return [];
+      const next = position.clone();
+      next.play(move);
+      return [makeFen(next.toSetup())];
+    });
+}
 
 function formatMoveNotation(halfMoves: number, san: string): string {
   const moveNum = Math.ceil(halfMoves / 2);
@@ -47,7 +78,7 @@ function formatMoveNotation(halfMoves: number, san: string): string {
   return `${moveNum}${isWhite ? "." : "..."} ${san}`;
 }
 
-function RepertoireInfo({ saveFile }: { saveFile?: () => void }) {
+function RepertoireInfo() {
   const { t } = useTranslation();
   const store = useContext(TreeStateContext)!;
   const root = useStore(store, (s) => s.root);
@@ -70,48 +101,38 @@ function RepertoireInfo({ saveFile }: { saveFile?: () => void }) {
 
   const rootStructureHash = useMemo(() => getTreeStructureHash(root), [root]);
 
-  const [rawOpenings, setRawOpenings] = useState<
-    { move: string; white: number; draw: number; black: number; unknown?: number }[]
-  >([]);
-  const [loading, setLoading] = useState(false);
-
-  const currentFenRef = useRef(currentNode.fen);
-  currentFenRef.current = currentNode.fen;
+  const fen = currentNode.fen;
+  const [found, setFound] = useState<{ key: string; openings: Opening[] } | null>(null);
+  const searchKey = `${referenceDb}|${fen}`;
+  const loading = found?.key !== searchKey;
+  // Positions already read answer at once: no loader flashes for them.
+  const [slow] = useDebouncedValue(loading, 200);
+  const rawOpenings = loading ? NO_OPENINGS : found.openings;
 
   useEffect(() => {
-    if (!referenceDb) {
-      setRawOpenings([]);
-      return;
-    }
-
-    const queryFen = currentNode.fen;
+    if (!referenceDb) return;
     const controller = new AbortController();
-    setLoading(true);
-
-    searchPosition(
-      {
-        path: referenceDb,
-        type: "exact",
-        fen: queryFen,
-        color: "white",
-        player: null,
-        result: "any",
-      },
-      `build:${queryOwner}`,
-      controller.signal,
-    )
-      .then(([openings]) => {
-        if (controller.signal.aborted || queryFen !== currentFenRef.current) return;
-        setRawOpenings(openings.filter((op) => op.move !== "*"));
-        setLoading(false);
-      })
-      .catch(() => {
-        if (controller.signal.aborted || queryFen !== currentFenRef.current) return;
-        setRawOpenings([]);
-        setLoading(false);
-      });
+    const { signal } = controller;
+    void (async () => {
+      let openings: Opening[] = [];
+      try {
+        [openings] = await queryPositionMoves(referenceDb, [fen], `build:${queryOwner}`, signal);
+        openings = openings.filter((op) => op.move !== "*");
+      } catch {
+        // Shown as a position without games.
+      }
+      if (signal.aborted) return;
+      setFound({ key: searchKey, openings });
+      const next = likelyNextFens(fen, openings);
+      if (next.length > 0) {
+        // Only fills the backend's memory; a failure here is found again when it matters.
+        await queryPositionMoves(referenceDb, next, `build-next:${queryOwner}`, signal, true).catch(
+          () => undefined,
+        );
+      }
+    })();
     return () => controller.abort();
-  }, [currentNode.fen, referenceDb, queryOwner]);
+  }, [fen, referenceDb, queryOwner, searchKey]);
 
   const [coverageMap, setCoverageMap] = useState<Map<string, number>>(new Map());
   const [gamesMap, setGamesMap] = useState<Map<string, number>>(new Map());
@@ -166,14 +187,13 @@ function RepertoireInfo({ saveFile }: { saveFile?: () => void }) {
   }, [rootStructureHash, orientation, referenceDb, startPathKey, minGames, queryOwner]);
 
   const positionMoves = useMemo(() => {
-    const total = rawOpenings.reduce(
-      (acc, op) => acc + op.white + op.black + op.draw + (op.unknown ?? 0),
-      0,
-    );
+    const total = rawOpenings.reduce((acc, op) => acc + openingGames(op), 0);
 
     const fromDb: PositionMove[] = rawOpenings
       .map((op) => {
-        const games = op.white + op.black + op.draw + (op.unknown ?? 0);
+        // Games without a result ("*") count as played, but not in the results bar.
+        const finished = op.white + op.black + op.draw;
+        const games = openingGames(op);
         const childIndex = currentNode.children.findIndex((c) => c.san === op.move);
         const inRepertoire = childIndex !== -1;
         const coveragePath = [...position, childIndex].join(",");
@@ -184,9 +204,9 @@ function RepertoireInfo({ saveFile }: { saveFile?: () => void }) {
           games,
           totalGames: total,
           frequency: total > 0 ? games / total : 0,
-          white: games > 0 ? op.white / games : 0,
-          draw: games > 0 ? op.draw / games : 0,
-          black: games > 0 ? op.black / games : 0,
+          white: finished > 0 ? op.white / finished : 0,
+          draw: finished > 0 ? op.draw / finished : 0,
+          black: finished > 0 ? op.black / finished : 0,
           inRepertoire,
           coverage,
           childIndex,
@@ -254,6 +274,8 @@ function RepertoireInfo({ saveFile }: { saveFile?: () => void }) {
     [root, orientation, coverageMap, gamesMap, missingGamesMap, startPath, minGames],
   );
 
+  const gapIsHere = biggestGap?.join() === position.join();
+
   if (!currentTab) return null;
 
   if (!referenceDb) {
@@ -266,127 +288,161 @@ function RepertoireInfo({ saveFile }: { saveFile?: () => void }) {
   }
 
   return (
-    <Stack h="100%" p="sm" gap={0} style={{ overflow: "hidden" }}>
+    <div className={classes.panel}>
       {isBeforeStart && (
-        <Paper p="sm" my="sm" withBorder>
-          <Stack gap="xs">
-            <Text fz="xs" c="dimmed">
-              {t("Board.Practice.Build.BeforeStart")}
-            </Text>
-            <Button
-              leftSection={<IconPlayerPlay size={16} />}
-              variant="light"
-              size="xs"
-              onClick={() => goToMove(startPath)}
-            >
-              {t("Board.Practice.Build.GoToStart")}
-            </Button>
-          </Stack>
-        </Paper>
-      )}
-
-      <Paper p="sm" my="sm" withBorder>
-        <Group justify="space-between" align="center" wrap="nowrap">
-          <div>
-            <Text fz="sm" fw={600}>
-              {" "}
-              {t("Training.Copy.Editablerepertoirecopy.f2b48ee3", "Editable repertoire copy")}{" "}
-            </Text>
-            <Text fz="xs" c="dimmed">
-              {" "}
-              {t(
-                "Training.Copy.SavethePGNtreeand.e29282eb",
-                "Save the PGN tree and synchronize its lines with the manager.",
-              )}{" "}
-            </Text>
-          </div>
+        <Group justify="space-between" gap="xs" pt="xs">
+          <Text fz="xs" c="dimmed">
+            {t("Board.Practice.Build.BeforeStart")}
+          </Text>
           <Button
-            leftSection={<IconDeviceFloppy size={16} />}
-            onClick={() => saveFile?.()}
-            disabled={!saveFile}
+            leftSection={<IconPlayerPlay size={14} />}
+            variant="light"
+            size="compact-xs"
+            onClick={() => goToMove(startPath)}
           >
-            {" "}
-            {t("Training.Copy.Savechanges.14bdfaf2", "Save changes")}{" "}
+            {t("Board.Practice.Build.GoToStart")}
           </Button>
         </Group>
-      </Paper>
+      )}
 
       {isEmptyTree && position.length === 0 && (
-        <Paper p="sm" my="sm" withBorder>
-          <Stack gap="xs">
-            <Text fz="sm" fw={600}>
-              {t("Board.Practice.Build.Presets")}
-            </Text>
-            <Text fz="xs" c="dimmed">
-              {t("Board.Practice.Build.PresetsDesc")}
-            </Text>
-            <Stack gap={4}>
-              {(orientation === "white"
-                ? [
-                    {
-                      name: "Italian Game",
-                      moves: ["e4", "e5", "Nf3", "Nc6", "Bc4"],
-                    },
-                    {
-                      name: "Ruy Lopez",
-                      moves: ["e4", "e5", "Nf3", "Nc6", "Bb5"],
-                    },
-                    { name: "Catalan", moves: ["d4", "Nf6", "c4", "e6", "g3"] },
-                  ]
-                : [
-                    { name: "French Defense", moves: ["e4", "e6", "d4", "d5"] },
-                    { name: "King's Indian", moves: ["d4", "Nf6", "c4", "g6"] },
-                    {
-                      name: "Najdorf",
-                      moves: ["e4", "c5", "Nf3", "d6", "d4", "cxd4", "Nxd4", "Nf6", "Nc3", "a6"],
-                    },
-                  ]
-              ).map((preset) => (
-                <Button
-                  key={preset.name}
-                  variant="default"
-                  size="xs"
-                  justify="start"
-                  onClick={() => {
-                    makeMoves({ payload: preset.moves });
-                    setStart(Array(preset.moves.length).fill(0));
-                  }}
-                >
-                  {preset.name}
-                </Button>
-              ))}
-            </Stack>
-          </Stack>
-        </Paper>
+        <QuickStart
+          orientation={orientation}
+          onChoose={(moves) => {
+            makeMoves({ payload: moves });
+            setStart(Array(moves.length).fill(0));
+          }}
+        />
       )}
 
       {loading ? (
-        <Stack align="center" justify="center" style={{ flex: 1 }} py="xl">
-          <Loader size="sm" />
-          <Text fz="sm" c="dimmed">
-            {t("Board.Practice.Build.Loading")}
-          </Text>
+        <Stack align="center" justify="center" gap="xs" style={{ flex: 1, minHeight: 0 }}>
+          {slow && (
+            <>
+              <Loader size="sm" />
+              <Text fz="sm" c="dimmed">
+                {t("Board.Practice.Build.Loading")}
+              </Text>
+            </>
+          )}
         </Stack>
       ) : (
         <MovesView
+          key={searchKey}
           isUserTurn={isUserTurn}
-          currentNode={currentNode}
-          position={position}
+          halfMoves={currentNode.halfMoves + 1}
           positionMoves={positionMoves}
-          coverageMap={coverageMap}
-          coverageLoading={coverageLoading}
-          root={root}
-          nextGap={nextGap}
-          biggestGap={biggestGap}
-          goToMove={goToMove}
           onMoveClick={handleMoveClick}
-          t={t}
           minGames={minGames}
         />
       )}
-      <Divider pb="sm" />
-      <TreeStatsBar stats={stats} t={t} />
-    </Stack>
+
+      <div className={classes.footer}>
+        {!isEmptyTree && (
+          <div className={classes.gaps}>
+            {coverageLoading ? (
+              <>
+                <Loader size={12} />
+                <Text fz="xs" c="dimmed">
+                  {t("Board.Practice.Build.CoverageLoading", "Calculating your coverage…")}
+                </Text>
+              </>
+            ) : gapIsHere && !nextGap ? (
+              <Text fz="xs" c="dimmed" ta="center" truncate>
+                {t("Board.Practice.Build.GapHere", "The gap is here: choose a move above.")}
+              </Text>
+            ) : nextGap || biggestGap ? (
+              <>
+                {nextGap && (
+                  <GapButton
+                    label={t("Board.Practice.Build.NextGap")}
+                    path={nextGap}
+                    root={root}
+                    goToMove={goToMove}
+                  />
+                )}
+                {biggestGap && !gapIsHere && biggestGap.join() !== nextGap?.join() && (
+                  <GapButton
+                    label={t("Board.Practice.Build.BiggestGap")}
+                    path={biggestGap}
+                    root={root}
+                    goToMove={goToMove}
+                  />
+                )}
+              </>
+            ) : coverageMap.size === 0 ? null : (
+              <>
+                <ThemeIcon size="xs" color="green" variant="light" radius="xl">
+                  <IconCheck size={12} />
+                </ThemeIcon>
+                <Text fz="xs" c="green" fw={500}>
+                  {t("Board.Practice.Build.NoGapsFound")}
+                </Text>
+              </>
+            )}
+          </div>
+        )}
+        <TreeStatsBar stats={stats} t={t} />
+      </div>
+    </div>
+  );
+}
+
+function QuickStart({
+  orientation,
+  onChoose,
+}: {
+  orientation: "white" | "black";
+  onChoose: (moves: string[]) => void;
+}) {
+  const { t } = useTranslation();
+  const groups: { label: string; starts: readonly RepertoireStart[] }[] =
+    orientation === "white"
+      ? [{ label: t("Board.Practice.Build.Presets"), starts: WHITE_STARTS }]
+      : [
+          {
+            label: t("Board.Practice.Build.PresetsE4", "Quick start against 1.e4"),
+            starts: BLACK_STARTS_E4,
+          },
+          {
+            label: t("Board.Practice.Build.PresetsD4", "Quick start against 1.d4"),
+            starts: BLACK_STARTS_D4,
+          },
+        ];
+  return (
+    <ScrollArea.Autosize
+      mah="45%"
+      pt="xs"
+      type="auto"
+      offsetScrollbars="y"
+      style={{ flex: "none" }}
+    >
+      <Stack gap={6}>
+        {groups.map(({ label, starts }) => (
+          <div key={label}>
+            <Text fz="xs" fw={600} mb={4}>
+              {label}
+            </Text>
+            <Group gap={4}>
+              {starts.map(({ id, name, moves }) => (
+                <Tooltip key={id} label={moves} withArrow>
+                  <Button
+                    variant="default"
+                    size="compact-xs"
+                    onClick={() => onChoose(moves.split(" "))}
+                  >
+                    {t(`RepertoireStart.${id}`, name)}
+                  </Button>
+                </Tooltip>
+              ))}
+            </Group>
+          </div>
+        ))}
+        <Text fz="xs" c="dimmed">
+          {t("Board.Practice.Build.PresetsDesc")}
+        </Text>
+      </Stack>
+    </ScrollArea.Autosize>
   );
 }
 
@@ -398,315 +454,139 @@ function TreeStatsBar({
   t: ReturnType<typeof useTranslation>["t"];
 }) {
   return (
-    <Group gap="md">
-      <Text fz="xs" c="dimmed">
-        {t("Board.Practice.Variations")}: {stats.leafs}
-      </Text>
-      <Text fz="xs" c="dimmed">
-        {t("Board.Practice.MaxDepth")}: {stats.depth}
-      </Text>
-      <Text fz="xs" c="dimmed">
-        {t("Board.Practice.TotalMoves")}: {stats.total}
-      </Text>
-    </Group>
+    <Text fz="xs" c="dimmed" ta="center" truncate>
+      {[
+        `${t("Board.Practice.Variations")}: ${stats.leafs}`,
+        `${t("Board.Practice.MaxDepth")}: ${stats.depth}`,
+        `${t("Board.Practice.TotalMoves")}: ${stats.total}`,
+      ].join(" · ")}
+    </Text>
   );
 }
 
 function MovesView({
   isUserTurn,
-  currentNode,
-  position,
+  halfMoves,
   positionMoves,
-  coverageMap,
-  coverageLoading,
-  root,
-  nextGap,
-  biggestGap,
-  goToMove,
   onMoveClick,
-  t,
   minGames,
 }: {
   isUserTurn: boolean;
-  currentNode: TreeNode;
-  position: number[];
+  /** Half moves after playing one of these moves. */
+  halfMoves: number;
   positionMoves: PositionMove[];
-  coverageMap: Map<string, number>;
-  coverageLoading: boolean;
-  root: TreeNode;
-  nextGap: number[] | null;
-  biggestGap: number[] | null;
-  goToMove: (path: number[]) => void;
   onMoveClick: (move: PositionMove) => void;
-  t: ReturnType<typeof useTranslation>["t"];
   minGames: number;
 }) {
-  const hasResponses = currentNode.children.length > 0;
-  const [showRare, setShowRare] = useState(false);
+  const { t } = useTranslation();
+  const [showMore, setShowMore] = useState(false);
 
-  const responsesWithStats = useMemo(() => {
-    if (!isUserTurn || !hasResponses) return [];
-    return currentNode.children.map((child, idx) => {
-      const dbEntry = positionMoves.find((pm) => pm.san === child.san);
-      const coveragePath = [...position, idx].join(",");
-      const coverage = coverageMap.get(coveragePath) ?? 0;
-      return {
-        san: child.san || "",
-        halfMoves: child.halfMoves,
-        dbGames: dbEntry?.games ?? 0,
-        dbFrequency: dbEntry?.frequency ?? 0,
-        white: dbEntry?.white ?? 0,
-        draw: dbEntry?.draw ?? 0,
-        black: dbEntry?.black ?? 0,
-        coverage,
-        childPath: [...position, idx],
-      };
-    });
-  }, [isUserTurn, hasResponses, currentNode.children, positionMoves, position, coverageMap]);
+  // On the user's turn the chosen moves go first, in the order of the repertoire, and the others
+  // stay at hand; on the opponent's, the moves too rare to prepare are the ones folded.
+  const chosen = positionMoves
+    .filter((m) => m.inRepertoire)
+    .sort((a, b) => a.childIndex - b.childIndex);
+  const hasResponses = chosen.length > 0;
+  const showCoverage = !isUserTurn || hasResponses;
+  let main = positionMoves;
+  let more: PositionMove[] = [];
+  if (isUserTurn) {
+    if (hasResponses) {
+      main = chosen;
+      more = positionMoves.filter((m) => !m.inRepertoire);
+    }
+  } else {
+    main = positionMoves.filter((m) => m.games >= minGames || m.inRepertoire);
+    more = positionMoves.filter((m) => m.games < minGames && !m.inRepertoire);
+  }
+  const unfolded = showMore || main.length === 0;
 
-  const relevantMoves = useMemo(
-    () => (isUserTurn ? [] : positionMoves.filter((m) => m.games >= minGames)),
-    [isUserTurn, positionMoves, minGames],
-  );
-  const rareMoves = useMemo(
-    () => (isUserTurn ? [] : positionMoves.filter((m) => m.games < minGames)),
-    [isUserTurn, positionMoves, minGames],
-  );
-
-  const nextGapLabel = useMemo(() => {
-    if (!nextGap) return null;
-    const node = getNodeAtPath(root, nextGap);
-    return node.san ? formatMoveNotation(node.halfMoves, node.san) : null;
-  }, [nextGap, root]);
-
-  const biggestGapLabel = useMemo(() => {
-    if (!biggestGap) return null;
-    const node = getNodeAtPath(root, biggestGap);
-    return node.san ? formatMoveNotation(node.halfMoves, node.san) : null;
-  }, [biggestGap, root]);
+  if (positionMoves.length === 0) {
+    return (
+      <Stack align="center" justify="center" style={{ flex: 1, minHeight: 0 }}>
+        <Text c="dimmed" fz="sm" ta="center">
+          {t("Board.Practice.Build.NoMovesFound")}
+        </Text>
+      </Stack>
+    );
+  }
 
   const title = isUserTurn
     ? t("Board.Practice.Build.YourResponse")
     : t("Board.Practice.Build.OpponentMoves");
-
-  if (positionMoves.length === 0 && !hasResponses) {
-    return (
-      <ScrollArea style={{ flex: 1 }} pt="sm">
-        <Stack gap="md">
-          <Stack align="center" py="xl">
-            <Text c="dimmed" fz="sm">
-              {t("Board.Practice.Build.NoMovesFound")}
-            </Text>
-          </Stack>
-          {coverageLoading ? (
-            <>
-              <Divider />
-              <Group justify="center" py="sm" gap="xs">
-                <Loader size={12} />
-                <Text fz="xs" c="dimmed">
-                  {t("Board.Practice.Build.Loading")}
-                </Text>
-              </Group>
-            </>
-          ) : (
-            (nextGap || biggestGap) && (
-              <>
-                <Divider />
-                <Stack gap={0}>
-                  {nextGap && (
-                    <GapButton
-                      label={t("Board.Practice.Build.NextGap")}
-                      detail={nextGapLabel}
-                      onClick={() => goToMove(nextGap)}
-                    />
-                  )}
-                  {biggestGap && (
-                    <GapButton
-                      label={t("Board.Practice.Build.BiggestGap")}
-                      detail={biggestGapLabel}
-                      onClick={() => goToMove(biggestGap)}
-                    />
-                  )}
-                </Stack>
-              </>
-            )
-          )}
-        </Stack>
-      </ScrollArea>
-    );
-  }
+  const row = (move: PositionMove, dimmed = false) => (
+    <MoveRow
+      key={move.san}
+      move={move}
+      halfMoves={halfMoves}
+      onClick={() => onMoveClick(move)}
+      dimmed={dimmed}
+      showCoverage={showCoverage}
+      minGames={minGames}
+    />
+  );
 
   return (
-    <ScrollArea style={{ flex: 1 }} pt="sm">
-      <Stack gap="md">
-        <Stack gap={0}>
-          <Group justify="space-between" mb={4} px="xs">
-            <Text fz="xs" fw={600} style={{ flex: 1 }}>
-              {title}
-            </Text>
-            <Group gap="xs" wrap="nowrap">
-              <Text fz="xs" c="dimmed" w={50} ta="center">
-                %
-              </Text>
-              <Text fz="xs" c="dimmed" w={70} ta="center">
-                {t("Common.Games")}
-              </Text>
-              <Text fz="xs" c="dimmed" w={100} ta="center">
-                {t("Board.Practice.Build.Results")}
-              </Text>
-              {hasResponses && (
-                <Group gap={4} w={100} justify="center" wrap="nowrap">
-                  <Text fz="xs" c="dimmed" ta="center">
-                    {t("Board.Practice.Build.YourCoverage")}
-                  </Text>
-                  {coverageLoading && <Loader size={10} />}
-                </Group>
-              )}
-            </Group>
-          </Group>
-
-          {isUserTurn &&
-            hasResponses &&
-            responsesWithStats.map((response) => (
-              <MoveRow
-                key={response.san}
-                move={{
-                  san: response.san,
-                  games: response.dbGames,
-                  totalGames: 0,
-                  frequency: response.dbFrequency,
-                  white: response.white,
-                  draw: response.draw,
-                  black: response.black,
-                  inRepertoire: true,
-                  coverage: response.coverage,
-                  childIndex: 0,
-                }}
-                halfMoves={response.halfMoves}
-                onClick={() => goToMove(response.childPath)}
-                dimmed={false}
-                showCoverage
-                minGames={minGames}
-              />
-            ))}
-
-          {isUserTurn &&
-            !hasResponses &&
-            positionMoves.map((move) => (
-              <MoveRow
-                key={move.san}
-                move={move}
-                halfMoves={currentNode.halfMoves + 1}
-                onClick={() => onMoveClick(move)}
-                dimmed={false}
-                showCoverage={false}
-                minGames={minGames}
-              />
-            ))}
-
-          {!isUserTurn &&
-            relevantMoves.map((move) => (
-              <MoveRow
-                key={move.san}
-                move={move}
-                halfMoves={currentNode.halfMoves + 1}
-                onClick={() => onMoveClick(move)}
-                dimmed={false}
-                minGames={minGames}
-              />
-            ))}
-
-          {!isUserTurn && rareMoves.length > 0 && relevantMoves.length > 0 && (
-            <UnstyledButton
-              onClick={() => setShowRare((v) => !v)}
-              px="xs"
-              py={6}
-              style={{ width: "100%" }}
-            >
-              <Group gap="xs" justify="center">
-                <Divider style={{ flex: 1 }} />
-                <Group gap={4} wrap="nowrap">
-                  {showRare ? (
-                    <IconChevronDown size={12} color="var(--mantine-color-dimmed)" />
-                  ) : (
-                    <IconChevronRight size={12} color="var(--mantine-color-dimmed)" />
-                  )}
-                  <Text fz="xs" c="dimmed">
-                    {t("Board.Practice.Build.RareMoves")}
-                  </Text>
-                </Group>
-                <Divider style={{ flex: 1 }} />
-              </Group>
-            </UnstyledButton>
-          )}
-
-          {!isUserTurn &&
-            (showRare || relevantMoves.length === 0) &&
-            rareMoves.map((move) => (
-              <MoveRow
-                key={move.san}
-                move={move}
-                halfMoves={currentNode.halfMoves + 1}
-                onClick={() => onMoveClick(move)}
-                dimmed
-                minGames={minGames}
-              />
-            ))}
-        </Stack>
-
-        {coverageLoading ? (
-          <>
-            <Divider />
-            <Group justify="center" py="sm" gap="xs">
-              <Loader size={12} />
-              <Text fz="xs" c="dimmed">
-                {t("Board.Practice.Build.Loading")}
-              </Text>
-            </Group>
-          </>
-        ) : (
-          <>
-            {(nextGap || biggestGap) && (
-              <>
-                <Divider />
-                <Stack gap={0}>
-                  {nextGap && (
-                    <GapButton
-                      label={t("Board.Practice.Build.NextGap")}
-                      detail={nextGapLabel}
-                      onClick={() => goToMove(nextGap)}
-                    />
-                  )}
-                  {biggestGap && (
-                    <GapButton
-                      label={t("Board.Practice.Build.BiggestGap")}
-                      detail={biggestGapLabel}
-                      onClick={() => goToMove(biggestGap)}
-                    />
-                  )}
-                </Stack>
-              </>
-            )}
-
-            {!nextGap && !biggestGap && (isUserTurn ? hasResponses : positionMoves.length > 0) && (
-              <>
-                <Divider />
-                <Paper p="sm" withBorder>
-                  <Group gap="xs" justify="center">
-                    <ThemeIcon size="sm" color="green" variant="light" radius="xl">
-                      <IconCheck size={14} />
-                    </ThemeIcon>
-                    <Text fz="sm" c="green" fw={500}>
-                      {t("Board.Practice.Build.NoGapsFound")}
-                    </Text>
-                  </Group>
-                </Paper>
-              </>
-            )}
-          </>
+    <>
+      <div
+        className={`${classes.row} ${classes.header} ${showCoverage ? classes.withCoverage : ""}`}
+      >
+        <Text fz="xs" fw={600} truncate title={title}>
+          {title}
+        </Text>
+        <Text fz="xs" c="dimmed" ta="center">
+          %
+        </Text>
+        <Text fz="xs" c="dimmed" ta="center" truncate title={t("Common.Games")}>
+          {t("Common.Games")}
+        </Text>
+        <Text fz="xs" c="dimmed" ta="center" truncate title={t("Board.Practice.Build.Results")}>
+          {t("Board.Practice.Build.Results")}
+        </Text>
+        {showCoverage && (
+          <Text
+            fz="xs"
+            c="dimmed"
+            ta="center"
+            truncate
+            title={t("Board.Practice.Build.YourCoverage")}
+          >
+            {t("Board.Practice.Build.YourCoverage")}
+          </Text>
         )}
-      </Stack>
-    </ScrollArea>
+      </div>
+      <ScrollArea style={{ flex: 1, minHeight: 0 }} type="auto">
+        {main.map((move) => row(move))}
+        {main.length > 0 && more.length > 0 && (
+          <UnstyledButton
+            onClick={() => setShowMore((v) => !v)}
+            aria-expanded={showMore}
+            px="xs"
+            py={4}
+            w="100%"
+          >
+            <Group gap="xs" justify="center">
+              <Divider style={{ flex: 1 }} />
+              <Group gap={4} wrap="nowrap">
+                {showMore ? (
+                  <IconChevronDown size={12} color="var(--mantine-color-dimmed)" />
+                ) : (
+                  <IconChevronRight size={12} color="var(--mantine-color-dimmed)" />
+                )}
+                <Text fz="xs" c="dimmed">
+                  {isUserTurn
+                    ? t("Board.Practice.Build.OtherMoves", "Other options")
+                    : t("Board.Practice.Build.RareMoves")}{" "}
+                  ({more.length})
+                </Text>
+              </Group>
+              <Divider style={{ flex: 1 }} />
+            </Group>
+          </UnstyledButton>
+        )}
+        {unfolded && more.map((move) => row(move, !isUserTurn))}
+      </ScrollArea>
+    </>
   );
 }
 
@@ -722,123 +602,104 @@ function MoveRow({
   halfMoves,
   onClick,
   dimmed,
-  showCoverage = true,
+  showCoverage,
   minGames,
 }: {
   move: PositionMove;
   halfMoves: number;
   onClick: () => void;
   dimmed: boolean;
-  showCoverage?: boolean;
+  showCoverage: boolean;
   minGames: number;
 }) {
   const { t } = useTranslation();
-  const notation = formatMoveNotation(halfMoves, move.san);
-  const coverageColor = getCoverageColor(move.coverage);
   const pct = move.frequency > 0 ? `${(move.frequency * 100).toFixed(0)}%` : "—";
   const [wPct, dPct, bPct] = roundKeepSum([move.white * 100, move.draw * 100, move.black * 100]);
 
   return (
     <UnstyledButton
       onClick={onClick}
-      py="sm"
-      px="xs"
-      className={classes.moveRow}
-      style={{
-        borderBottom: "1px solid var(--mantine-color-dark-5)",
-        borderRadius: 0,
-        opacity: dimmed ? 0.45 : 1,
-      }}
+      className={`${classes.row} ${classes.moveRow} ${showCoverage ? classes.withCoverage : ""}`}
+      style={{ opacity: dimmed ? 0.55 : 1 }}
     >
-      <Group justify="space-between" wrap="nowrap">
-        <Group gap="sm" style={{ flex: 1, minWidth: 0 }}>
-          <Text fw={700} fz="sm">
-            {notation}
-          </Text>
-          {move.inRepertoire && (
-            <ThemeIcon size="xs" color="green" variant="transparent">
-              <IconCheck size={12} />
-            </ThemeIcon>
-          )}
-        </Group>
-
-        <Group gap="xs" wrap="nowrap">
-          <Text fz="sm" c="dimmed" w={50} ta="center">
-            {pct}
-          </Text>
-          <Text fz="sm" c="dimmed" w={70} ta="center">
-            {move.games > 0 ? move.games.toLocaleString() : "—"}
-          </Text>
-          <Tooltip label={`${wPct}% / ${dPct}% / ${bPct}%`} position="top" withArrow>
-            <Progress.Root size="xl" w={100}>
-              <Progress.Section value={wPct} color="white">
-                {wPct > 20 && <Progress.Label c="black">{wPct}</Progress.Label>}
-              </Progress.Section>
-              <Progress.Section value={dPct} color="gray">
-                {dPct > 20 && <Progress.Label>{dPct}</Progress.Label>}
-              </Progress.Section>
-              <Progress.Section value={bPct} color="dark">
-                {bPct > 20 && <Progress.Label>{bPct}</Progress.Label>}
-              </Progress.Section>
-            </Progress.Root>
-          </Tooltip>
-          {showCoverage && (
-            <Box w={100}>
-              {dimmed || move.games < minGames ? (
-                <Tooltip label={t("Board.Practice.Build.RareTooltip")} withArrow>
-                  <Text fz="xs" c="dimmed" ta="center">
-                    N/A
-                  </Text>
-                </Tooltip>
-              ) : (
-                <Progress
-                  value={move.inRepertoire ? Math.max(move.coverage * 100, 3) : 0}
-                  color={coverageColor}
-                  size="sm"
-                  radius="xl"
-                />
-              )}
-            </Box>
-          )}
-        </Group>
+      <Group gap={4} wrap="nowrap" miw={0}>
+        <Text fw={700} fz="sm" truncate>
+          {formatMoveNotation(halfMoves, move.san)}
+        </Text>
+        {move.inRepertoire && (
+          <ThemeIcon size="xs" color="green" variant="transparent">
+            <IconCheck size={12} />
+          </ThemeIcon>
+        )}
       </Group>
+      <Text fz="sm" c="dimmed" ta="center">
+        {pct}
+      </Text>
+      <Text fz="sm" c="dimmed" ta="center" truncate>
+        {move.games > 0 ? move.games.toLocaleString() : "—"}
+      </Text>
+      <Tooltip label={`${wPct}% / ${dPct}% / ${bPct}%`} position="top" withArrow>
+        <Progress.Root size="lg" bd="1px solid var(--mantine-color-default-border)">
+          <Progress.Section value={wPct} color="white">
+            {wPct > 20 && (
+              <Progress.Label c="black" px={0}>
+                {wPct}
+              </Progress.Label>
+            )}
+          </Progress.Section>
+          <Progress.Section value={dPct} color="gray">
+            {dPct > 20 && <Progress.Label px={0}>{dPct}</Progress.Label>}
+          </Progress.Section>
+          <Progress.Section value={bPct} color="dark">
+            {bPct > 20 && <Progress.Label px={0}>{bPct}</Progress.Label>}
+          </Progress.Section>
+        </Progress.Root>
+      </Tooltip>
+      {showCoverage && (
+        <Box>
+          {move.games < minGames ? (
+            <Tooltip label={t("Board.Practice.Build.RareTooltip")} withArrow>
+              <Text fz="xs" c="dimmed" ta="center">
+                N/A
+              </Text>
+            </Tooltip>
+          ) : (
+            <Progress
+              value={move.inRepertoire ? Math.max(move.coverage * 100, 3) : 0}
+              color={getCoverageColor(move.coverage)}
+              size="sm"
+              radius="xl"
+            />
+          )}
+        </Box>
+      )}
     </UnstyledButton>
   );
 }
 
 function GapButton({
   label,
-  detail,
-  onClick,
+  path,
+  root,
+  goToMove,
 }: {
   label: string;
-  detail: string | null;
-  onClick: () => void;
+  path: number[];
+  root: TreeNode;
+  goToMove: (path: number[]) => void;
 }) {
+  const node = getNodeAtPath(root, path);
+  const text = node.san ? `${label}: ${formatMoveNotation(node.halfMoves, node.san)}` : label;
   return (
-    <UnstyledButton
-      onClick={onClick}
-      py="sm"
-      px="xs"
-      style={{
-        borderBottom: "1px solid var(--mantine-color-dark-5)",
-        borderRadius: 0,
-      }}
+    <Button
+      variant="default"
+      size="compact-xs"
+      rightSection={<IconChevronRight size={12} />}
+      title={text}
+      onClick={() => goToMove(path)}
     >
-      <Group justify="space-between" wrap="nowrap">
-        <Text fz="sm" fw={500}>
-          {label}
-        </Text>
-        <Group gap="xs" wrap="nowrap">
-          {detail && (
-            <Text fz="sm" c="dimmed">
-              {detail}
-            </Text>
-          )}
-          <IconChevronRight size={16} color="var(--mantine-color-dimmed)" />
-        </Group>
-      </Group>
-    </UnstyledButton>
+      {text}
+    </Button>
   );
 }
 

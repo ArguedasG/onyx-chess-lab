@@ -96,6 +96,7 @@ export function getInitials(name: string) {
     return initials;
 }
 
+/** Rounds so that the total stays `targetSum`; each number moves by less than 1. */
 export function roundKeepSum(numbers: number[], targetSum = 100): number[] {
     if (numbers.every((num) => num === 0)) return numbers;
     const mappedNumbers = numbers.map((num, i) => ({
@@ -107,7 +108,8 @@ export function roundKeepSum(numbers: number[], targetSum = 100): number[] {
 
     const currentSum = mappedNumbers.reduce((sum, item) => sum + item.flooredValue, 0);
 
-    const remainder = Math.round(targetSum - currentSum);
+    // Numbers that do not add up to `targetSum` are only rounded, never stretched to reach it.
+    const remainder = Math.min(Math.round(targetSum - currentSum), mappedNumbers.length);
 
     mappedNumbers.sort((a, b) => b.decimalPart - a.decimalPart);
 

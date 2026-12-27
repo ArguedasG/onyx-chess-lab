@@ -47,10 +47,12 @@ cg-board square.oc.move-dest:hover {
   outline: none;
 }
 
+/* The window itself never scrolls: a dropdown that sticks out would add scrollbars, which narrow
+   every panel and move the control under the dropdown. Tall content scrolls inside the app. */
 html,
 body {
   overscroll-behavior: none;
-  overflow: auto;
+  overflow: hidden;
 }
 
 .mantine-ScrollArea-viewport {

@@ -1,3 +1,70 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 0 var(--mantine-spacing-xs);
+  overflow: hidden;
+  container-type: inline-size;
+}
+
+/* The header and the rows share the columns: move, share, games, results and coverage. */
+.row {
+  display: grid;
+  grid-template-columns: minmax(4.2rem, 1.5fr) 2.4rem 3.6rem minmax(4rem, 1fr);
+  column-gap: 0.5rem;
+  align-items: center;
+  width: 100%;
+  /* The scrollbar of the list goes over the end of the rows. */
+  padding: 0.3rem 0.9rem 0.3rem 0.4rem;
+}
+
+.withCoverage {
+  grid-template-columns: minmax(4.2rem, 1.5fr) 2.4rem 3.6rem minmax(4rem, 1fr) minmax(3rem, 0.8fr);
+}
+
+@container (max-width: 23rem) {
+  .row {
+    column-gap: 0.25rem;
+  }
+
+  .withCoverage {
+    grid-template-columns: minmax(4.2rem, 1.3fr) 2.2rem 3.2rem minmax(3.8rem, 0.9fr) minmax(
+        3.6rem,
+        0.7fr
+      );
+  }
+}
+
+.header {
+  flex: none;
+  padding-top: 0.5rem;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.moveRow {
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
 .moveRow:hover {
   background-color: var(--mantine-color-default-hover);
+}
+
+.footer {
+  flex: none;
+  padding: 0.4rem 0;
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+/* Same height with buttons, with a message or while loading: the list above does not move. */
+.gaps {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 1.75rem;
+}
+
+.gaps > button {
+  flex: 1 1 0;
+  min-width: 0;
 }

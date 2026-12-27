@@ -1,5 +1,4 @@
-import type { LocalOptions } from "@/components/panels/database/DatabasePanel";
-import { searchPosition } from "./db";
+import { queryPositionMoves } from "./db";
 import { getNodeAtPath, type TreeNode, treeIterator } from "./treeReducer";
 import { TreeStoreState } from "@/state/store/tree";
 import { memoize } from "proxy-memoize";
@@ -16,6 +15,19 @@ export type PositionMove = {
     coverage: number;
     childIndex: number;
 };
+
+/** The positions the coverage reads: every reply of the opponent, the main move of the user. */
+function coverageFens(startNode: TreeNode, userParity: number): string[] {
+    const fens = new Set<string>();
+    const pending = [startNode];
+    for (const node of pending) {
+        fens.add(node.fen);
+        pending.push(
+            ...(node.halfMoves % 2 === userParity ? node.children.slice(0, 1) : node.children),
+        );
+    }
+    return [...fens];
+}
 
 export async function computeTreeCoverage(
     root: TreeNode,
@@ -34,144 +46,92 @@ export async function computeTreeCoverage(
     const coverageMap = new Map<string, number>();
     const gamesMap = new Map<string, number>();
     const missingGamesMap = new Map<string, number>();
-    const fenCoverageCache = new Map<string, Promise<number>>();
+    const fenCoverageCache = new Map<string, number>();
     const fenMissingCache = new Map<string, number>();
 
-    async function getDbMoves(
-        fen: string,
-    ): Promise<{ moves: { move: string; games: number }[]; total: number }> {
-        signal?.throwIfAborted();
-        const [openings] = await searchPosition(
-            {
-                path: dbPath,
-                type: "exact",
-                fen,
-                color: "white",
-                player: null,
-                result: "any",
-            } as LocalOptions,
-            owner,
-            signal,
-            true,
-        );
-
-        const summary = openings.find((op) => op.move === "*");
-        const moves = openings
-            .filter((op) => op.move !== "*")
-            .map((op) => ({
+    const startNode = getNodeAtPath(root, startPath);
+    const fens = coverageFens(startNode, userParity);
+    const openings = await queryPositionMoves(dbPath, fens, owner, signal, true);
+    const dbMoves = new Map(
+        fens.map((fen, i) => {
+            const played = openings[i].map((op) => ({
                 move: op.move,
                 games: op.white + op.draw + op.black + (op.unknown ?? 0),
             }));
+            return [
+                fen,
+                {
+                    // Games that end here ("*") count in the total, not as a move.
+                    moves: played.filter((op) => op.move !== "*"),
+                    total: played.reduce((acc, op) => acc + op.games, 0),
+                },
+            ];
+        }),
+    );
 
-        const gamesEndingHere = summary
-            ? summary.white + summary.draw + summary.black + (summary.unknown ?? 0)
-            : 0;
-
-        const gamesContinuing = moves.reduce((acc, m) => acc + m.games, 0);
-
-        const total = gamesEndingHere + gamesContinuing;
-
-        return { moves, total };
-    }
-
-    async function compute(node: TreeNode, path: number[]): Promise<number> {
-        signal?.throwIfAborted();
+    function compute(node: TreeNode, path: number[]): number {
         const pathKey = path.join(",");
 
-        if (node.children.length === 0 && fenCoverageCache.has(node.fen)) {
-            const transpositionCoverage = await fenCoverageCache.get(node.fen)!;
-            coverageMap.set(pathKey, transpositionCoverage);
-            const { total: totalGames } = await getDbMoves(node.fen);
-            gamesMap.set(pathKey, totalGames);
+        // A line that ends in a position another line goes on from is as covered as that one.
+        const transposition = fenCoverageCache.get(node.fen);
+        if (node.children.length === 0 && transposition !== undefined) {
+            coverageMap.set(pathKey, transposition);
+            gamesMap.set(pathKey, dbMoves.get(node.fen)!.total);
             missingGamesMap.set(pathKey, fenMissingCache.get(node.fen) ?? 0);
-            return transpositionCoverage;
+            return transposition;
         }
 
-        if (node.children.length > 0 && !fenCoverageCache.has(node.fen)) {
-            const promise = computeNode(node, path);
-            fenCoverageCache.set(node.fen, promise);
-            return promise;
+        const { coverage, missing } = computeNode(node, path);
+        coverageMap.set(pathKey, coverage);
+        gamesMap.set(pathKey, dbMoves.get(node.fen)!.total);
+        missingGamesMap.set(pathKey, missing);
+        fenMissingCache.set(node.fen, missing);
+        if (node.children.length > 0 && transposition === undefined) {
+            fenCoverageCache.set(node.fen, coverage);
         }
-
-        return computeNode(node, path);
+        return coverage;
     }
 
-    async function computeNode(node: TreeNode, path: number[]): Promise<number> {
-        const pathKey = path.join(",");
+    function computeNode(node: TreeNode, path: number[]): { coverage: number; missing: number } {
+        const { moves, total } = dbMoves.get(node.fen)!;
+        if (total < minGames) return { coverage: 1, missing: 0 };
 
-        const { moves: dbMoves, total: totalGames } = await getDbMoves(node.fen);
-        gamesMap.set(pathKey, totalGames);
-
-        if (totalGames < minGames) {
-            coverageMap.set(pathKey, 1);
-            missingGamesMap.set(pathKey, 0);
-            fenMissingCache.set(node.fen, 0);
-            return 1;
+        if (node.halfMoves % 2 === userParity) {
+            if (node.children.length === 0) return { coverage: 0, missing: total };
+            return { coverage: compute(node.children[0], [...path, 0]), missing: 0 };
         }
 
-        const isOpponentTurn = node.halfMoves % 2 !== userParity;
-
-        if (isOpponentTurn) {
-            if (node.children.length === 0) {
-                const partialCoverage = Math.min(minGames / totalGames, 1);
-                coverageMap.set(pathKey, partialCoverage);
-                const maxMissing = dbMoves
-                    .filter((m) => m.games >= minGames)
-                    .reduce((max, m) => Math.max(max, m.games), 0);
-                missingGamesMap.set(pathKey, maxMissing);
-                fenMissingCache.set(node.fen, maxMissing);
-                return partialCoverage;
-            }
-            const significantMoves = dbMoves.filter((m) => m.games >= minGames);
-            const significantTotal = significantMoves.reduce((acc, m) => acc + m.games, 0);
-
-            if (significantTotal === 0) {
-                coverageMap.set(pathKey, 1);
-                missingGamesMap.set(pathKey, 0);
-                fenMissingCache.set(node.fen, 0);
-                return 1;
-            }
-
-            let coverage = 0;
-            let maxMissingChildGames = 0;
-            for (const dbMove of significantMoves) {
-                const childIdx = node.children.findIndex((c) => c.san === dbMove.move);
-                if (childIdx !== -1) {
-                    const frequency = dbMove.games / significantTotal;
-                    const childCoverage = await compute(node.children[childIdx], [
-                        ...path,
-                        childIdx,
-                    ]);
-                    coverage += frequency * childCoverage;
-                } else {
-                    if (dbMove.games > maxMissingChildGames) {
-                        maxMissingChildGames = dbMove.games;
-                    }
-                }
-            }
-            coverageMap.set(pathKey, coverage);
-            missingGamesMap.set(pathKey, maxMissingChildGames);
-            fenMissingCache.set(node.fen, maxMissingChildGames);
-            return coverage;
-        }
+        const significantMoves = moves.filter((m) => m.games >= minGames);
         if (node.children.length === 0) {
-            coverageMap.set(pathKey, 0);
-            missingGamesMap.set(pathKey, totalGames);
-            fenMissingCache.set(node.fen, totalGames);
-            return 0;
+            return {
+                coverage: Math.min(minGames / total, 1),
+                missing: significantMoves.reduce((max, m) => Math.max(max, m.games), 0),
+            };
         }
-        const childCoverage = await compute(node.children[0], [...path, 0]);
-        coverageMap.set(pathKey, childCoverage);
-        missingGamesMap.set(pathKey, 0);
-        fenMissingCache.set(node.fen, 0);
-        return childCoverage;
+        const significantTotal = significantMoves.reduce((acc, m) => acc + m.games, 0);
+        if (significantTotal === 0) return { coverage: 1, missing: 0 };
+
+        let coverage = 0;
+        let missing = 0;
+        for (const { move, games } of significantMoves) {
+            const childIdx = node.children.findIndex((c) => c.san === move);
+            if (childIdx === -1) {
+                missing = Math.max(missing, games);
+            } else {
+                coverage +=
+                    (games / significantTotal) *
+                    compute(node.children[childIdx], [...path, childIdx]);
+            }
+        }
+        // The shares may add up to 0.999…, which would look like a gap.
+        return { coverage: coverage > 1 - 1e-9 ? 1 : coverage, missing };
     }
 
-    const startNode = getNodeAtPath(root, startPath);
-    await compute(startNode, startPath);
+    compute(startNode, startPath);
     return { coverageMap, gamesMap, missingGamesMap };
 }
 
+/** The first gap after the position at `startPath` (not that position itself). */
 export function findNextGap(
     root: TreeNode,
     startPath: number[],
@@ -199,22 +159,14 @@ export function findNextGap(
             if (result) return result;
         }
 
-        if (path.length > startPath.length) {
-            if (isUserTurn && node.children.length === 0) {
-                return path;
-            }
-
-            if (!isUserTurn) {
-                return path;
-            }
-        }
-
-        return null;
+        if (path.length === startPath.length) return null;
+        return !isUserTurn || node.children.length === 0 ? path : null;
     }
 
     return findNextInSubtree(startNode, startPath);
 }
 
+/** The gap that comes up in most games, from the position at `startPath` on, itself included. */
 export function findBiggestGap(
     root: TreeNode,
     userColor: "white" | "black",
@@ -250,22 +202,14 @@ export function findBiggestGap(
             }
         }
 
-        if (path.length > startPath.length) {
-            let isGap = false;
-            if (isUserTurn && node.children.length === 0) {
-                isGap = true;
-            } else if (!isUserTurn && !childHasGap) {
-                isGap = true;
-            }
-
-            if (isGap) {
-                if (missing > maxMissing) {
-                    maxMissing = missing;
+        const isGap = isUserTurn ? node.children.length === 0 : !childHasGap;
+        if (isGap) {
+            if (missing > maxMissing) {
+                maxMissing = missing;
+                bestPath = path;
+            } else if (missing === maxMissing && bestPath !== null) {
+                if (path.length < bestPath.length) {
                     bestPath = path;
-                } else if (missing === maxMissing && bestPath !== null) {
-                    if (path.length < bestPath.length) {
-                        bestPath = path;
-                    }
                 }
             }
         }

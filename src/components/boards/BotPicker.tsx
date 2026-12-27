@@ -240,8 +240,9 @@ export function BotSummaryCard({
       />
       <Paper withBorder p="sm" radius="md">
         <Stack gap="xs">
-          <Group justify="space-between" wrap="nowrap">
-            <Group gap="sm" wrap="nowrap" style={{ minWidth: 0 }}>
+          {/* In a narrow form the button goes under the name instead of cutting it. */}
+          <Group justify="space-between" gap="xs">
+            <Group gap="sm" wrap="nowrap" flex="1 1 9rem" miw={0}>
               <Avatar radius="xl" color={PLAY_COLORS[humanBotPlayStyle(profile)]} variant="light">
                 {initials(profile.name)}
               </Avatar>

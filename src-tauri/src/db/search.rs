@@ -449,12 +449,12 @@ impl PositionQuery {
 }
 
 /// Returns true if the end pawn structure is reachable
-fn is_end_reachable(end: u16, pos: u16) -> bool {
+pub(super) fn is_end_reachable(end: u16, pos: u16) -> bool {
     end & !pos == 0
 }
 
 /// Returns true if the end material is reachable
-fn is_material_reachable(end: &MaterialCount, pos: &MaterialCount) -> bool {
+pub(super) fn is_material_reachable(end: &MaterialCount, pos: &MaterialCount) -> bool {
     end.white <= pos.white && end.black <= pos.black
 }
 

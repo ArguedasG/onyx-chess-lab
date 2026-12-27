@@ -181,12 +181,16 @@ export async function getTournamentGames(file: string, id: number) {
     });
 }
 
-export async function queryPosition(
-    options: LocalOptions,
+/**
+ * Runs a position search of `tab`, cancelling it with `signal`. A background search gives way to
+ * the interactive ones: the backend stops it and it is asked again.
+ */
+async function runPositionSearch<T>(
     tab: string,
-    signal?: AbortSignal,
-    background = false,
-) {
+    signal: AbortSignal | undefined,
+    background: boolean,
+    search: () => Promise<{ status: "ok"; data: T } | { status: "error"; error: string }>,
+): Promise<T> {
     signal?.throwIfAborted();
     const cancel = () => {
         void commands.cancelPositionSearch(tab);
@@ -195,40 +199,7 @@ export async function queryPosition(
     try {
         while (true) {
             signal?.throwIfAborted();
-            const eloRange: [number, number] | undefined =
-                options.elo_min != null || options.elo_max != null
-                    ? [
-                          Math.min(options.elo_min ?? 1, options.elo_max ?? 32767),
-                          Math.max(options.elo_min ?? 1, options.elo_max ?? 32767),
-                      ]
-                    : undefined;
-            const res = await commands.queryPosition(
-                options.path!,
-                {
-                    player1: options.color === "white" ? options.player : undefined,
-                    player2: options.color === "black" ? options.player : undefined,
-                    any_player: options.color === "any" ? options.player : undefined,
-                    range1: eloRange,
-                    range2: eloRange,
-                    position: {
-                        fen: options.fen,
-                        type_: options.type,
-                        ...(options.type === "partial" && options.pattern
-                            ? {
-                                  empty: options.pattern.empty,
-                                  turn: options.pattern.turn,
-                                  exact_material: options.pattern.exactMaterial,
-                              }
-                            : {}),
-                    },
-                    start_date: options.start_date,
-                    end_date: options.end_date,
-                    wanted_result: options.result,
-                    weak_games: options.weak ?? undefined,
-                },
-                tab,
-                background,
-            );
+            const res = await search();
             signal?.throwIfAborted();
             if (res.status === "ok") return res.data;
             if (res.error === "Search preempted" && background && signal) {
@@ -253,13 +224,72 @@ export async function queryPosition(
     }
 }
 
-/** Compatibility for repertoire callers: no PGN hydration for an aggregate-only query. */
-export async function searchPosition(
+export async function queryPosition(
     options: LocalOptions,
     tab: string,
     signal?: AbortSignal,
     background = false,
-): Promise<[Opening[], NormalizedGame[]]> {
-    const summary = await queryPosition(options, tab, signal, background);
-    return [summary.openings, []];
+) {
+    const eloRange: [number, number] | undefined =
+        options.elo_min != null || options.elo_max != null
+            ? [
+                  Math.min(options.elo_min ?? 1, options.elo_max ?? 32767),
+                  Math.max(options.elo_min ?? 1, options.elo_max ?? 32767),
+              ]
+            : undefined;
+    return runPositionSearch(tab, signal, background, () =>
+        commands.queryPosition(
+            options.path!,
+            {
+                player1: options.color === "white" ? options.player : undefined,
+                player2: options.color === "black" ? options.player : undefined,
+                any_player: options.color === "any" ? options.player : undefined,
+                range1: eloRange,
+                range2: eloRange,
+                position: {
+                    fen: options.fen,
+                    type_: options.type,
+                    ...(options.type === "partial" && options.pattern
+                        ? {
+                              empty: options.pattern.empty,
+                              turn: options.pattern.turn,
+                              exact_material: options.pattern.exactMaterial,
+                          }
+                        : {}),
+                },
+                start_date: options.start_date,
+                end_date: options.end_date,
+                wanted_result: options.result,
+                weak_games: options.weak ?? undefined,
+            },
+            tab,
+            background,
+        ),
+    );
+}
+
+/** Positions per request; the backend accepts up to 2000. */
+const MOVES_BATCH = 1000;
+
+/**
+ * The moves played in `database` from each of `fens`, in the same order ("*" are the games that
+ * end there). Reads the database once for all of them, and remembers the positions it has read.
+ */
+export async function queryPositionMoves(
+    database: string,
+    fens: string[],
+    tab: string,
+    signal?: AbortSignal,
+    background = false,
+): Promise<Opening[][]> {
+    const moves: Opening[][] = [];
+    for (let i = 0; i < fens.length; i += MOVES_BATCH) {
+        const batch = fens.slice(i, i + MOVES_BATCH);
+        moves.push(
+            ...(await runPositionSearch(tab, signal, background, () =>
+                commands.queryPositionMoves(database, batch, tab, background),
+            )),
+        );
+    }
+    return moves;
 }

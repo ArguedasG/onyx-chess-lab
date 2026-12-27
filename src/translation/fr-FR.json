@@ -322,7 +322,7 @@
     "Engines.Settings.SizeOfHash": "Taille du Hash",
     "Engines.Title": "Vos moteurs",
     "Error.CopyStackTrace": "Copier la trace de la pile",
-    "Error.ReportIssue": "Merci de signaler ce problème sur <github>GitHub</github> ou sur le <discord>serveur Discord</discord>",
+    "Error.ReportIssue": "Merci de signaler ce problème sur <github>GitHub</github>",
     "Error.Title": "Une erreur s'est produite",
     "Error.Unexpected": "Erreur inattendue",
     "Errors.EmptyBoard": "Échiquier vide",

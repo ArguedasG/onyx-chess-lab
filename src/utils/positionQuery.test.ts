@@ -1,12 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { commands } from "@/bindings";
 import type { LocalOptions } from "@/components/panels/database/DatabasePanel";
-import { isTransientPositionError, queryPosition } from "./db";
+import { isTransientPositionError, queryPosition, queryPositionMoves } from "./db";
 import { computeTreeCoverage } from "./repertoire";
 import type { TreeNode } from "./treeReducer";
 
 vi.mock("@/bindings", () => ({
-    commands: { queryPosition: vi.fn(), cancelPositionSearch: vi.fn().mockResolvedValue(true) },
+    commands: {
+        queryPosition: vi.fn(),
+        queryPositionMoves: vi.fn(),
+        cancelPositionSearch: vi.fn().mockResolvedValue(true),
+    },
 }));
 const options: LocalOptions = {
     path: "games.db3",
@@ -99,8 +103,19 @@ describe("position query lifecycle", () => {
         expect(commands.queryPosition).toHaveBeenCalledTimes(1);
     });
 
+    it("splits a long list of positions and keeps the order of the answers", async () => {
+        vi.mocked(commands.queryPositionMoves).mockImplementation(async (_file, fens) => ({
+            status: "ok",
+            data: fens.map((move) => [{ move, white: 1, draw: 0, black: 0, unknown: 0 }]),
+        }));
+        const fens = Array.from({ length: 1500 }, (_, i) => `fen ${i}`);
+        const moves = await queryPositionMoves("games.db3", fens, "coverage:4");
+        expect(commands.queryPositionMoves).toHaveBeenCalledTimes(2);
+        expect(moves.map(([first]) => first.move)).toEqual(fens);
+    });
+
     it("does not turn a failed coverage query into a fully covered line", async () => {
-        vi.mocked(commands.queryPosition).mockResolvedValueOnce({
+        vi.mocked(commands.queryPositionMoves).mockResolvedValueOnce({
             status: "error",
             error: "Database unavailable",
         });

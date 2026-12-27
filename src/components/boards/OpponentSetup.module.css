@@ -25,12 +25,24 @@
   grid-area: swap;
 }
 
+.first,
+.second {
+  container-type: inline-size;
+}
+
 .first {
   grid-area: first;
 }
 
 .second {
   grid-area: second;
+}
+
+/* In a narrow form the player types keep their names and drop their icons. */
+@container (max-width: 17em) {
+  .typeIcon {
+    display: none;
+  }
 }
 
 .divider {
@@ -41,9 +53,9 @@
   background: var(--mantine-color-default-border);
 }
 
-/* Each form needs about 17em before its selectors are cut off: with less room, one goes under the
-   other with its title. */
-@container (max-width: 37.5em) {
+/* Each form needs about 13.5em once its icons are hidden: with less room, one goes under the other
+   with its title. */
+@container (max-width: 29em) {
   .grid {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:

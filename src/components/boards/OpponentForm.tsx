@@ -66,6 +66,7 @@ import { useProfileLabel } from "@/components/players/preparation/twinLabels";
 import { useRhythmLabel } from "./RatedGameSelector";
 import { EnginesSelect } from "./EnginesSelect";
 import { BotSummaryCard, useRepertoireLabel } from "./BotPicker";
+import setupClasses from "./OpponentSetup.module.css";
 
 export type OpponentSettings =
   | {
@@ -259,7 +260,7 @@ export function OpponentForm({
             value: "human",
             label: (
               <Center style={{ gap: 10 }}>
-                <IconUser size={16} />
+                <IconUser className={setupClasses.typeIcon} size={16} />
                 <span>{t("Board.Opponent.Human")}</span>
               </Center>
             ),
@@ -268,7 +269,7 @@ export function OpponentForm({
             value: "engine",
             label: (
               <Center style={{ gap: 10 }}>
-                <IconCpu size={16} />
+                <IconCpu className={setupClasses.typeIcon} size={16} />
                 <span>{t("Common.Engine")}</span>
               </Center>
             ),
@@ -277,7 +278,7 @@ export function OpponentForm({
             value: "humanBot",
             label: (
               <Center style={{ gap: 6 }}>
-                <IconRobot size={16} />
+                <IconRobot className={setupClasses.typeIcon} size={16} />
                 <span>{t("HumanBots.Title", "Human bot")}</span>
               </Center>
             ),
@@ -610,6 +611,7 @@ export function OpponentForm({
           {!opponent.timeControl && !maiaEngine && (
             <GoModeInput
               gameMode
+              fill
               goMode={opponent.go}
               setGoMode={(go) =>
                 setOpponent((prev) => {

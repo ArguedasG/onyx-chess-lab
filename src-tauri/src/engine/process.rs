@@ -16,7 +16,7 @@ use tokio::{
 };
 use vampirc_uci::{uci::ScoreValue, UciInfoAttribute, UciMessage};
 
-use crate::error::Error;
+use crate::{appimage::system_command, error::Error};
 
 use super::{normalize_uci_moves_for_fen, types::GoMode, EngineOption};
 
@@ -103,7 +103,7 @@ impl BaseEngine {
         requested_seed: Option<u32>,
     ) -> Result<Self, Error> {
         let (resolved_args, random_seed) = resolve_launch_args(args, requested_seed);
-        let mut command = Command::new(&path);
+        let mut command = Command::from(system_command(&path));
         command.current_dir(path.parent().unwrap_or(&path));
         command.args(&resolved_args);
         command

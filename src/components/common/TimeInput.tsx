@@ -50,7 +50,9 @@ function TimeInput({
           value={timeType}
           withScrollArea={false}
           onChange={(v) => handleTypeChange(v as TimeType)}
+          rightSectionWidth={18}
           styles={{
+            input: { paddingInlineStart: 8, paddingInlineEnd: 18 },
             option: {
               wordBreak: "keep-all",
               overflow: "hidden",
@@ -58,7 +60,8 @@ function TimeInput({
           }}
         />
       }
-      rightSectionWidth={"30%"}
+      // The unit stays readable in narrow panels.
+      rightSectionWidth="max(30%, 2.9rem)"
       value={displayedValue}
       onChange={(v) =>
         // setValue({ t: "Time", c: typeof v === "number" ? v : 1 })
