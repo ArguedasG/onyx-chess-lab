@@ -49,30 +49,36 @@ jobs:
           export LIBGL_ALWAYS_SOFTWARE=1 XDG_RUNTIME_DIR=/tmp/run
           mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
 
-          open_app() { # version, session, seconds
-            local name="$1-$2"
+          open_app() { # version, session, seconds, library to preload
+            local name="$1-$2${4:+-preload}"
             export HOME="$PWD/home-$name"; mkdir -p "$HOME"
-            (cd "$PWD" && exec dbus-run-session "$PWD/$1/squashfs-root/AppRun" "$PWD/emoji.pgn") > "results/$name.log" 2>&1 &
+            (exec env ${4:+LD_PRELOAD=$4} dbus-run-session "$PWD/$1/squashfs-root/AppRun" "$PWD/emoji.pgn") > "results/$name.log" 2>&1 &
             local app=$!
             sleep "$3"
-            echo "== $name: window processes alive after $3 s: $(pgrep -fc WebKitWebProcess)" | tee -a results/summary.txt
+            echo "== $name: window processes alive after $3 s: $(pgrep -r R,S,D -xc WebKitWebProces)" | tee -a results/summary.txt
             grep -aE "EGL|colrv1|Assertion|React app started" "results/$name.log" | cut -c1-200 | tee -a results/summary.txt
             local id
-            id=$(xwininfo -root -tree 2>/dev/null | grep -i 'onyx' | head -1 | awk '{print $1}')
+            if [ "$2" = x11 ]; then id=root; else id=$(xwininfo -root -tree 2>/dev/null | grep -i 'onyx' | grep -vE ' (1x1|10x10)' | head -1 | awk '{print $1}'); fi
             [ -n "$id" ] && import -window "$id" "results/$name.png"
-            pkill -f onyx-chess-lab; pkill -f WebKit; sleep 2; kill $app 2>/dev/null
+            pkill -x onyx-chess-lab; pkill -x WebKitWebProces; pkill -x WebKitNetworkPr; sleep 2; kill $app 2>/dev/null
             return 0
           }
 
           Xvfb :50 -screen 0 1280x800x24 > /dev/null 2>&1 &
           sleep 2
-          for v in old new; do DISPLAY=:50 open_app $v x11 25; done
+          export DISPLAY=:50
+          open_app old x11 12
+          open_app old x11 25 /usr/lib/libwayland-client.so.0
+          open_app new x11 25
 
           weston --backend=headless --renderer=gl --xwayland --socket=wayland-test --width=1280 --height=800 > results/weston.log 2>&1 &
           sleep 5
           display=$(grep -aoE 'display :[0-9]+' results/weston.log | head -1 | awk '{print $2}')
           echo "Xwayland display: ${display:-none}" | tee -a results/summary.txt
-          for v in old new; do WAYLAND_DISPLAY=wayland-test DISPLAY="${display:-:1}" open_app $v wayland 25; done
+          export WAYLAND_DISPLAY=wayland-test DISPLAY="${display:-:1}"
+          open_app old wayland 12
+          open_app old wayland 25 /usr/lib/libwayland-client.so.0
+          open_app new wayland 25
           cat home-new-x11/.cache/io.github.arguedasg.onyxchesslab/appimage-fonts.conf | tee results/fonts.conf || true
       - name: Install the source package of Maia with and without the variable of the AppImage
         shell: bash
