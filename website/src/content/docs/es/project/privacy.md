@@ -36,3 +36,5 @@ Si conectas Lichess, el token se guarda en tu equipo (en Windows, cifrado con la
 ## Este sitio web
 
 El sitio está alojado en GitHub Pages. No usa cookies, analítica ni fuentes de terceros. GitHub puede registrar datos técnicos de las visitas según su [declaración de privacidad](https://docs.github.com/es/site-policy/privacy-policies/github-general-privacy-statement). La página de descarga solo consulta la API de GitHub desde tu navegador si no pudo obtener la última versión al construirse el sitio.
+
+El formulario de [opiniones y contacto](../../contact/) es de Google Forms y se abre en otra página. Lo que escribas ahí lo recibe el autor de Onyx y lo guarda Google según su [política de privacidad](https://policies.google.com/privacy?hl=es). El correo es opcional y solo se usa para responderte.

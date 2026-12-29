@@ -25,6 +25,7 @@ Astro 6 is pinned because Astro 7 needs Node 22.23.4 or newer.
 | `src/pages/index.astro` | Root page: sends visitors to `/es/` or `/en/` (saved choice, then browser language, else English) |
 | `src/pages/[lang]/index.astro` | Landing page, in both languages |
 | `src/pages/[lang]/download.astro` | Download page with system detection |
+| `src/pages/[lang]/contact.astro` | Feedback and contact page. Its addresses (form, X) are in `src/lib/contact.ts`; an empty one is left out of the build |
 | `src/i18n/ui.ts` | Text of the landing and download pages, Spanish and English |
 | `src/content/docs/{es,en}/` | Documentation (Starlight). Every page exists in both languages with the same path |
 | `src/lib/release.ts` | Latest release, resolved at build time from the GitHub API |
@@ -47,6 +48,27 @@ the sidebar visible, and save it as PNG with the same name:
 
 If a file is missing, `pnpm dev` shows a labelled placeholder and the production build leaves the
 slot out.
+
+## Clips
+
+Any of the five slots can show a short muted clip instead of its screenshot. A clip loops, plays
+only while it is on screen, waits for a click when the visitor prefers reduced motion, and has a
+pause button. The screenshot stays as the fallback.
+
+Clips are per language, because the app's interface shows in the video: `src/assets/clips/es/<name>.mp4`
+for `/es/`, `src/assets/clips/en/<name>.mp4` for `/en/`, or `src/assets/clips/<name>.mp4` for both.
+`<name>` is the screenshot it replaces. A `<name>.jpg` next to it is the poster frame (otherwise the
+screenshot is used).
+
+Make them from a screen recording with ffmpeg (`winget install Gyan.FFmpeg`):
+
+```bash
+pnpm clip "C:/Videos/review-es.mp4" analysis --lang es --start 1.5 --end 29 --speed 1.2
+```
+
+It cuts, speeds up, scales to 1600 px, encodes H.264 without sound and writes the clip and its
+poster. Keep each clip under ~4 MiB (the script warns). What to record is in
+`docs/website-clips.es.md` at the repository root.
 
 Images for the guides go in `src/assets/guides/` and are referenced from the Markdown with a relative
 path, for example `![The report](../../../../assets/guides/report.png)`. Astro optimizes them.

@@ -1,4 +1,6 @@
 import type { ImageMetadata } from "astro";
+import type { Lang } from "../i18n/ui";
+import { findClip } from "./clips";
 
 const files = import.meta.glob<{ default: ImageMetadata }>(
     "../assets/screenshots/*.{png,jpg,jpeg,webp}",
@@ -13,7 +15,7 @@ export async function findScreenshot(name: string): Promise<ImageMetadata | null
     return null;
 }
 
-/** Whether a section should keep room for its screenshot (always in development). */
-export async function hasScreenshot(name: string) {
-    return import.meta.env.DEV || (await findScreenshot(name)) !== null;
+/** Whether a section should keep room for its screenshot or clip (always in development). */
+export async function hasScreenshot(name: string, lang: Lang) {
+    return import.meta.env.DEV || (await findScreenshot(name)) !== null || (await findClip(name, lang)) !== null;
 }

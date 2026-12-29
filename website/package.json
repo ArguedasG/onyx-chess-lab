@@ -6,7 +6,8 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "check": "astro check"
+    "check": "astro check",
+    "clip": "node scripts/encode-clip.mjs"
   },
   "dependencies": {
     "@astrojs/starlight": "^0.40.0",

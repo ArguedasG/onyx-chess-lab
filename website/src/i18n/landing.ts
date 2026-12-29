@@ -37,6 +37,7 @@ export type Landing = {
     principles: { kicker: string; title: string; items: IconItem[] };
     cta: { title: string; text: string; download: string; guide: string };
     screenshots: Record<ShotName, string>;
+    clip: { pause: string; play: string };
 };
 
 export const landing: Record<Lang, Landing> = {
@@ -218,6 +219,7 @@ export const landing: Record<Lang, Landing> = {
             preparation: "Captura: perfil de un rival en Jugadores",
             books: "Captura: un libro PDF junto al tablero",
         },
+        clip: { pause: "Pausar el video", play: "Reproducir el video" },
     },
     en: {
         hero: {
@@ -397,5 +399,6 @@ export const landing: Record<Lang, Landing> = {
             preparation: "Screenshot: a rival's profile in Players",
             books: "Screenshot: a PDF book beside the board",
         },
+        clip: { pause: "Pause the video", play: "Play the video" },
     },
 };

@@ -17,10 +17,10 @@ const t = landing[lang];
 const meta = ui[lang].meta;
 const release = await getLatestRelease();
 const has = {
-    database: await hasScreenshot("database"),
-    training: await hasScreenshot("training"),
-    preparation: await hasScreenshot("preparation"),
-    books: await hasScreenshot("books"),
+    database: await hasScreenshot("database", lang),
+    training: await hasScreenshot("training", lang),
+    preparation: await hasScreenshot("preparation", lang),
+    books: await hasScreenshot("books", lang),
 };
 const github = "https://github.com/ArguedasG/onyx-chess-lab";
 ---
@@ -58,6 +58,7 @@ const github = "https://github.com/ArguedasG/onyx-chess-lab";
             <div class="hero-shot">
                 <Screenshot
                     name="analysis"
+                    lang={lang}
                     alt={t.screenshots.analysis}
                     placeholder={t.screenshots.analysis}
                     eager
@@ -92,7 +93,7 @@ const github = "https://github.com/ArguedasG/onyx-chess-lab";
                         <Icon name="arrow-right" size={16} />
                     </a>
                 </div>
-                <Screenshot name="database" alt={t.screenshots.database} placeholder={t.screenshots.database} />
+                <Screenshot name="database" lang={lang} alt={t.screenshots.database} placeholder={t.screenshots.database} />
             </div>
             <ul class="ruled ruled-3">
                 {
@@ -145,7 +146,7 @@ const github = "https://github.com/ArguedasG/onyx-chess-lab";
                         <Icon name="arrow-right" size={16} />
                     </a>
                 </div>
-                <Screenshot name="training" alt={t.screenshots.training} placeholder={t.screenshots.training} />
+                <Screenshot name="training" lang={lang} alt={t.screenshots.training} placeholder={t.screenshots.training} />
             </div>
         </div>
     </section>
@@ -183,6 +184,7 @@ const github = "https://github.com/ArguedasG/onyx-chess-lab";
                         </div>
                         <Screenshot
                             name={feature.shot}
+                            lang={lang}
                             alt={t.screenshots[feature.shot]}
                             placeholder={t.screenshots[feature.shot]}
                         />

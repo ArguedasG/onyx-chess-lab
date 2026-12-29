@@ -1,14 +1,23 @@
 ---
 /**
- * An app screenshot from src/assets/screenshots/<name>.(png|jpg|webp). While the file does not
- * exist, development builds show a labelled placeholder so the layout can be judged; production
+ * An app screenshot from src/assets/screenshots/<name>.(png|jpg|webp), or a short muted clip from
+ * src/assets/clips/[<lang>/]<name>.mp4 when one exists (see website/README.md). While neither
+ * exists, development builds show a labelled placeholder so the layout can be judged; production
  * builds render nothing (use `hasScreenshot` to adapt the layout).
+ *
+ * Clips loop without sound and play only while on screen. With reduced motion they wait for a
+ * click, and a button pauses them at any time.
  */
-import { Image } from "astro:assets";
+import { getImage, Image } from "astro:assets";
+import { landing } from "../i18n/landing";
+import type { Lang } from "../i18n/ui";
+import { findClip } from "../lib/clips";
 import { findScreenshot } from "../lib/screenshots";
+import Icon from "./Icon.astro";
 
 interface Props {
     name: string;
+    lang: Lang;
     alt: string;
     placeholder: string;
     eager?: boolean;
@@ -17,36 +26,99 @@ interface Props {
 
 const {
     name,
+    lang,
     alt,
     placeholder,
     eager = false,
     sizes = "(max-width: 960px) 100vw, 640px",
 } = Astro.props;
+const clip = await findClip(name, lang);
 const image = await findScreenshot(name);
-const showPlaceholder = !image && import.meta.env.DEV;
+const posterSource = clip?.poster ?? image;
+const poster = posterSource ? await getImage({ src: posterSource, width: 1600, format: "webp" }) : null;
+const showPlaceholder = !clip && !image && import.meta.env.DEV;
+const labels = landing[lang].clip;
 ---
 
 {
-    (image || showPlaceholder) && (
-        <figure class="shot">
-            {image ? (
-                <Image
-                    src={image}
-                    alt={alt}
-                    widths={[640, 960, 1280, 1920, 2400]}
-                    sizes={sizes}
-                    loading={eager ? "eager" : "lazy"}
-                    fetchpriority={eager ? "high" : "auto"}
-                />
-            ) : (
-                <div class="shot-placeholder">
-                    <span>{placeholder}</span>
-                    <code>src/assets/screenshots/{name}.png</code>
-                </div>
-            )}
+    clip ? (
+        <figure class="shot shot-clip" data-clip data-label-pause={labels.pause} data-label-play={labels.play}>
+            <video
+                src={clip.src}
+                poster={poster?.src}
+                width={poster?.attributes.width ?? posterSource?.width}
+                height={poster?.attributes.height ?? posterSource?.height}
+                muted
+                loop
+                playsinline
+                disablepictureinpicture
+                preload={eager ? "auto" : "none"}
+                aria-label={alt}
+            />
+            <button class="clip-toggle" type="button" aria-label={labels.pause} hidden>
+                <Icon name="player-pause" size={16} class="clip-icon-pause" />
+                <Icon name="player-play" size={16} class="clip-icon-play" />
+            </button>
         </figure>
+    ) : (
+        (image || showPlaceholder) && (
+            <figure class="shot">
+                {image ? (
+                    <Image
+                        src={image}
+                        alt={alt}
+                        widths={[640, 960, 1280, 1920, 2400]}
+                        sizes={sizes}
+                        loading={eager ? "eager" : "lazy"}
+                        fetchpriority={eager ? "high" : "auto"}
+                    />
+                ) : (
+                    <div class="shot-placeholder">
+                        <span>{placeholder}</span>
+                        <code>src/assets/screenshots/{name}.png</code>
+                    </div>
+                )}
+            </figure>
+        )
     )
 }
+
+<script>
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+    for (const figure of document.querySelectorAll<HTMLElement>("[data-clip]")) {
+        const video = figure.querySelector("video")!;
+        const button = figure.querySelector<HTMLButtonElement>(".clip-toggle")!;
+        // Paused by the visitor (or waiting for a click with reduced motion): scrolling never restarts it.
+        let held = reduced.matches;
+        let visible = false;
+
+        const sync = () => {
+            const paused = held || !visible;
+            if (paused && !video.paused) video.pause();
+            if (!paused && video.paused) video.play().catch(() => {});
+        };
+        const show = () => {
+            figure.classList.toggle("is-held", held);
+            button.setAttribute("aria-label", (held ? figure.dataset.labelPlay : figure.dataset.labelPause) ?? "");
+        };
+
+        button.hidden = false;
+        show();
+        button.addEventListener("click", () => {
+            held = !held;
+            show();
+            sync();
+        });
+        new IntersectionObserver(
+            ([entry]) => {
+                visible = entry.isIntersecting;
+                sync();
+            },
+            { threshold: 0.35 },
+        ).observe(video);
+    }
+</script>
 
 <style>
     .shot {
@@ -57,10 +129,55 @@ const showPlaceholder = !image && import.meta.env.DEV;
         background: var(--onyx-surface);
         box-shadow: 0 24px 60px -30px rgb(0 0 0 / 0.75);
     }
-    .shot img {
+    .shot img,
+    .shot video {
         display: block;
         width: 100%;
         height: auto;
+    }
+    .shot-clip {
+        position: relative;
+    }
+    .clip-toggle {
+        position: absolute;
+        right: 0.75rem;
+        bottom: 0.75rem;
+        display: grid;
+        place-items: center;
+        width: 2.25rem;
+        height: 2.25rem;
+        padding: 0;
+        border: 1px solid var(--onyx-line-2);
+        border-radius: 50%;
+        background: rgb(20 21 23 / 0.82);
+        color: var(--onyx-text);
+        cursor: pointer;
+        opacity: 0;
+        transition: opacity 0.15s ease;
+    }
+    .clip-toggle[hidden] {
+        display: none;
+    }
+    .shot-clip:hover .clip-toggle,
+    .shot-clip.is-held .clip-toggle,
+    .clip-toggle:focus-visible {
+        opacity: 1;
+    }
+    .clip-toggle:focus-visible {
+        outline: 2px solid var(--onyx-accent);
+        outline-offset: 2px;
+    }
+    .shot-clip :global(.clip-icon-play),
+    .shot-clip.is-held :global(.clip-icon-pause) {
+        display: none;
+    }
+    .shot-clip.is-held :global(.clip-icon-play) {
+        display: block;
+    }
+    @media (hover: none) {
+        .clip-toggle {
+            opacity: 1;
+        }
     }
     .shot-placeholder {
         aspect-ratio: 16 / 10;

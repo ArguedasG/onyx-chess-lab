@@ -35,6 +35,6 @@ Onyx Chess Lab es un programa de ajedrez para Windows, macOS y Linux. Es gratis,
 
 ## Estado del proyecto
 
-Onyx está en **beta pública**. Se prueba de forma activa en Windows x64, macOS (Apple Silicon e Intel) y Linux x64. Si encuentras un problema, [repórtalo en GitHub](https://github.com/ArguedasG/onyx-chess-lab/issues) indicando tu sistema y la versión de Onyx.
+Onyx está en **beta pública**. Se prueba de forma activa en Windows x64, macOS (Apple Silicon e Intel) y Linux x64. Si encuentras un problema, [repórtalo en GitHub](https://github.com/ArguedasG/onyx-chess-lab/issues) indicando tu sistema y la versión de Onyx. Para opiniones, dudas e ideas, mira [Opiniones y contacto](../../contact/).
 
 Onyx nació como un fork de [En Croissant](https://github.com/franciscoBSalgueiro/en-croissant) y conserva su atribución según la GPLv3. Más detalles en [Créditos y licencias](../../project/credits/).
